@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+
+# arquivos pessoais e gerados
+cache/
+saida/
+musicas/*
+!musicas/.gitkeep
+config.json
+
+# vídeos, áudios, zips e a cópia do whisper
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.zip
+whisper.cpp/

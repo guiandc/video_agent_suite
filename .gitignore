@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+
+# arquivos pessoais e gerados
+cache/
+saida/
+musicas/*
+!musicas/LEIA-ME.md
+config.json
+
+# vídeos, áudios, zips e a cópia do whisper
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.zip
+whisper.cpp/
+
+# identidade do canal
+estilo/estilo.json
+estilo/canal.txt
+estilo/elementos/*
+!estilo/elementos/*.exemplo.png
