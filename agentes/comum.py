@@ -41,6 +41,9 @@ def info_video(cfg, arq):
 
 
 def perguntar_ia(cfg, sistema, usuario):
+    if cfg.get("pedido"):  # ajustes escritos na interface
+        sistema += "\n\nPEDIDOS DO DONO DO CANAL (têm prioridade, mantenha o formato pedido):\n" \
+                   + cfg["pedido"]
     corpo = json.dumps({"model": cfg["llm_modelo"], "temperature": 0.2, "messages": [
         {"role": "system", "content": sistema},
         {"role": "user", "content": usuario}]}).encode()
