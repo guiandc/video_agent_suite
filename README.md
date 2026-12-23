@@ -63,3 +63,14 @@ Não mova os arquivos originais nem a pasta de saída antes de importar.
 
 ## Ainda não faz
 Checar enquadramento, B-roll, legendas e o modo live (Path of Exile).
+
+## Padrões de Desenvolvimento
+O projeto adota a convenção de Conventional Commits:
+
+feat: Novas funcionalidades.
+
+fix: Correções de bugs.
+
+refactor: Melhorias no código sem alteração de funcionalidade.
+
+docs: Atualizações na documentação.
