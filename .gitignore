@@ -5,7 +5,7 @@ __pycache__/
 cache/
 saida/
 musicas/*
-!musicas/LEIA-ME.md
+!musicas/README.md
 config.json
 
 # vídeos, áudios, zips e a cópia do whisper
