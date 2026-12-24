@@ -90,3 +90,8 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
 - 24/12/2026: duração do vídeo é um alvo único aproximado (±10%), sem cortar frase no meio
   (`agentes/tempo.py`). Faixas sugeridas pelo Claude: curto 3–6, médio 8–12, longo 15–25 min; só
   aparecem se o material passar do mínimo em 25%. Proposta a confirmar com o dono.
+- 24/12/2026: os vídeos brutos ficam na raiz (substitui a regra de `processados/`; pastas antigas
+  continuam sendo lidas).
+- 24/12/2026: **toda mudança de código gera versão nova.** Atualizar `VERSAO` e `CHANGELOG.md`
+  (correção: 0.0.1; função nova: 0.1.0), terminar o assunto do commit e o título do PR com `(vX.Y.Z)`
+  e criar a tag `vX.Y.Z`.

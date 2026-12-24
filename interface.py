@@ -65,7 +65,6 @@ def executar(dados):
             situacao["pasta"] = estudio.gerar_video(situacao["videos"], pedido,
                                                     dados.get("musica", True), situacao["pasta"],
                                                     lambda e: situacao.update(etapa=e), alvo)
-            situacao["videos"] = estudio.carregar(situacao["pasta"])["videos"]  # foram movidos
             anotar()
             try:
                 sugerir_tempos(situacao["pasta"])
@@ -253,6 +252,9 @@ def abrir_pasta():
     subprocess.Popen(f"explorer {alvo}")
 
 
+VERSAO = (AQUI / "VERSAO").read_text(encoding="utf-8").strip()
+
+
 def ver_estado():
     pasta = situacao["pasta"]
     estado = (estudio.carregar(pasta) if pasta else None) or {}
@@ -262,7 +264,7 @@ def ver_estado():
             "projeto": situacao["projeto"].name if situacao["projeto"] else "",
             "incompleta": incompleta() and not situacao["ocupado"],
             "thumb_data": data_thumb(pasta, estado), "arquivos": arquivos(),
-            "raiz": str(situacao["raiz"] or ""), "tempo": ver_tempo(pasta, estado),
+            "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "tempo": ver_tempo(pasta, estado),
             "ocupado": situacao["ocupado"], "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
             "pasta": str(pasta or ""), "itens": estado.get("itens", {}),
             "pedidos": estado.get("pedidos", {}),

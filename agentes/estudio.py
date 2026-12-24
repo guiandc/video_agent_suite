@@ -61,13 +61,7 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     for tipo in TEXTOS:
         if estado["itens"].get(tipo):
             gravar_texto(pasta, tipo, estado["itens"][tipo])
-    movidos = esteira.arquivar(videos)
-    if movidos:
-        cortes.renomear(pasta, movidos)
-        for c in estado["clipes"]:
-            c["video"] = movidos.get(c["video"], c["video"])
-        estado.pop("momentos", None)
-    estado["videos"] = [movidos.get(v, v) for v in videos]
+    estado["videos"] = videos
     salvar(pasta, estado)
     return pasta
 

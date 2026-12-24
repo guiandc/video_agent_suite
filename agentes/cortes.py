@@ -79,16 +79,6 @@ def alternar(pasta, numero):
     escrever(pasta, m)
 
 
-def renomear(pasta, movidos):
-    """Acompanha os vídeos que foram para a pasta processados."""
-    m = ler(pasta)
-    if m:
-        m["videos"] = [movidos.get(v, v) for v in m["videos"]]
-        for item in m["clipes"] + m["removidos"]:
-            item["video"] = movidos.get(item["video"], item["video"])
-        escrever(pasta, m)
-
-
 def previa(cfg, pasta, numero):
     """MP4 pequeno do trecho, que o navegador consegue tocar."""
     r = next(r for r in ler(pasta)["removidos"] if r["id"] == numero)

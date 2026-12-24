@@ -36,37 +36,6 @@ def raiz(videos):
     return pastas.pop()
 
 
-def arquivar(videos):
-    """Move só os vídeos escolhidos para <pasta>/processados. Devolve {antigo: novo}."""
-    origem = raiz(videos)
-    destino = origem / "processados"
-    soltos = [Path(v).resolve() for v in videos]
-    soltos = [p for p in soltos if p.parent == origem]
-    if not soltos:
-        return {}
-    destino.mkdir(exist_ok=True)
-    movidos = {}
-    try:
-        for video in soltos:
-            novo, n = destino / video.name, 1
-            while novo.exists():
-                n += 1
-                novo = destino / f"{video.stem} ({n}){video.suffix}"
-            video.rename(novo)
-            movidos[video] = novo
-    except OSError as e:  # arquivo aberto: desfaz para não deixar pela metade
-        for antigo, novo in movidos.items():
-            novo.rename(antigo)
-        print(f"  aviso: não consegui mover os vídeos (há arquivo aberto?): {e}")
-        return {}
-    for xml in origem.glob("edicao/*/*.fcpxml"):
-        texto = xml.read_text(encoding="utf-8")
-        for antigo, novo in movidos.items():
-            texto = texto.replace(f'"{antigo.as_uri()}"', f'"{novo.as_uri()}"')
-        xml.write_text(texto, encoding="utf-8")
-    return {str(a): str(n) for a, n in movidos.items()}
-
-
 def montar_video(cfg, videos, pasta, com_musica=True):
     """Gera as linhas do tempo, o roteiro e o relatório. Devolve os clipes na ordem final."""
     videos = organizador.listar(cfg, videos)
@@ -158,7 +127,6 @@ def main(videos):
     titulo = redator.escrever(cfg, clipes, pasta, AQUI / "estilo" / "canal.txt")
     print("Gerando thumbnails...")
     thumbnail.gerar(cfg, momentos_para_thumbnail(clipes), titulo, AQUI / "estilo", pasta)
-    arquivar(videos)
     print(f"Pronto: {pasta}")
 
 
