@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
-from agentes import cortes, estudio, projeto
+from agentes import cortes, davinci, estudio, projeto
 from agentes.comum import rodar
 
 AQUI = Path(__file__).resolve().parent
@@ -82,7 +82,7 @@ def executar(dados):
 
 
 def abrir_davinci(pasta):
-    """O DaVinci gratuito não aceita comandos de fora: abre o programa e mostra o arquivo."""
+    """Grava o script do projeto no menu do DaVinci e abre o programa."""
     xml = pasta / "timeline.fcpxml"
     if sys.platform != "win32" or not xml.exists():
         raise RuntimeError("Gere o vídeo primeiro (o botão funciona no Windows).")
@@ -91,8 +91,10 @@ def abrir_davinci(pasta):
     abertos = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Resolve.exe"],
                              capture_output=True).stdout
     if b"Resolve.exe" not in abertos and exe.exists():
+        davinci.instalar(pasta)
         subprocess.Popen([str(exe)], cwd=exe.parent)
-    subprocess.Popen(f'explorer /select,"{xml}"')
+    else:
+        davinci.instalar(pasta)
     if not exe.exists():
         raise RuntimeError('Não achei o DaVinci. Informe o caminho em "resolve_exe" no config.json.')
 

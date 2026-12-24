@@ -145,7 +145,7 @@ async function abrirDavinci(){
  const sep=estado.pasta.includes("\\")?"\\":"/";
  try{await navigator.clipboard.writeText(estado.pasta+sep+"timeline.fcpxml")}catch{}
  if(await enviar("/davinci",{})&&!estado.erro)
-  status.textContent="No DaVinci, abra um projeto, aperte Ctrl+Shift+I, cole (Ctrl+V) e Enter."}
+  status.textContent="No DaVinci: Workspace > Scripts > Video Agent Suite. Se falhar: Ctrl+Shift+I, Ctrl+V e Enter."}
 // só refaz um pedaço da tela quando os dados dele mudam, para não parar um vídeo tocando
 function parte(nome,dados,desenhar){const k=JSON.stringify(dados);if(partes[nome]!==k){partes[nome]=k;desenhar()}}
 const texto=(tag,t)=>{const p=document.createElement(tag);p.textContent=t;return p};
