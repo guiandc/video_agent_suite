@@ -2,7 +2,7 @@
 import json, shutil
 from pathlib import Path
 import esteira
-from . import capa, thumbnail
+from . import capa, cortes, thumbnail
 from .comum import perguntar_ia
 
 AQUI = esteira.AQUI
@@ -34,11 +34,14 @@ def ultimo_projeto(videos):
     return None
 
 
-def gerar_video(videos, pedido="", com_musica=True):
+def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=None):
     cfg = esteira.carregar_config()
+    if progresso:
+        cfg["progresso"] = progresso
     videos = [str(Path(v).resolve()) for v in videos]
     origem = esteira.raiz(videos)
-    anterior = ultimo_projeto(videos)
+    # ao acrescentar vídeos, o projeto continua: leva pedidos, textos e thumbnail
+    anterior = anterior or ultimo_projeto(videos)
     estado = carregar(anterior) if anterior else {"pedidos": {}, "itens": {}}
     if pedido:
         estado["pedidos"].setdefault("video", []).append(pedido)
@@ -47,6 +50,8 @@ def gerar_video(videos, pedido="", com_musica=True):
     clipes = esteira.montar_video(cfg, videos, pasta, com_musica)
     estado["clipes"] = [{k: c[k] for k in ("video", "ini", "fim", "fala", "visao", "destaques")}
                         for c in clipes]
+    if anterior:
+        cortes.herdar_revisados(anterior, pasta)
     # leva a thumbnail e o texto já aprovados para a pasta nova
     imagem = estado["itens"].get("thumbnail")
     for chave in ("arquivo", "base"):
@@ -59,6 +64,7 @@ def gerar_video(videos, pedido="", com_musica=True):
             gravar_texto(pasta, tipo, estado["itens"][tipo])
     movidos = esteira.arquivar(videos)
     if movidos:
+        cortes.renomear(pasta, movidos)
         for c in estado["clipes"]:
             c["video"] = movidos.get(c["video"], c["video"])
         estado.pop("momentos", None)

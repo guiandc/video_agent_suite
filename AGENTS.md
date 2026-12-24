@@ -43,6 +43,16 @@ Entrada: pasta com vídeos. Saída: linha do tempo FCPXML para o DaVinci Resolve
 - Interface refeita com menu lateral (uma tela por item e chat de pedidos embaixo). Cliques testados
   em Chromium com geração simulada; ainda não testada no Windows.
 
+- Tela "Cortes" (assistir o que saiu e devolver ao vídeo) e botão "Abrir no DaVinci".
+  `agentes/cortes.py`, dados em `montagem.json` de cada edição. Não testado no Windows.
+
+- Sessões `.vsession` na pasta dos vídeos: "Abrir sessão", retomar processamento interrompido e
+  adicionar vídeos da mesma pasta (`agentes/sessao.py`). Não testado no Windows.
+
+- Página inicial (Novo/Abrir projeto), menu na ordem das tarefas com status, aba Vídeo com prévia,
+  vídeos ignorados e cortes revisáveis. Projeto em `.v-project` (`agentes/projeto.py`, substitui
+  `sessao.py`). Não testado no Windows.
+
 ## Ideias futuras
 Ver `IDEIAS.md`. Não implementar sem pedido.
 
@@ -54,3 +64,9 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
 - 23/12/2026: o dono seleciona arquivos, nunca pastas (medo de processar demais). Cada grupo é um projeto.
 - 23/12/2026: o dono não quer tudo numa página só. Interface com menu lateral, prévia, ícone de
   recarregar e chat por item. O chat do Roteiro vale para o vídeo (ele é montado de novo).
+- 24/12/2026: ao terminar alterações, o Claude faz o commit, envia para a `dev` e abre o Pull Request.
+  Se não puder, nem alterar os arquivos na máquina do dono, entrega as mensagens de commit prontas.
+- 24/12/2026: DaVinci gratuito não aceita comandos de fora; o botão abre o programa e mostra o
+  arquivo para importar. Trechos devolvidos não são mantidos se o vídeo for gerado de novo.
+- 24/12/2026: o dono edita não só vlogs; o arquivo de projeto é `.vsession` (escolha dele).
+- 24/12/2026: arquivo de projeto `.v-project` (substitui `.vsession`); na tela se diz "projeto".

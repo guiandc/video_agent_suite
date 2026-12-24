@@ -21,3 +21,4 @@ estilo/estilo.json
 estilo/canal.txt
 estilo/elementos/*
 !estilo/elementos/*.exemplo.png
+*.v-project

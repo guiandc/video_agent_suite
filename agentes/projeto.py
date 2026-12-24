@@ -1,0 +1,70 @@
+"""Arquivo .v-project: marca um projeto na pasta dos vídeos, para continuar depois."""
+import json, os, time
+from pathlib import Path
+from . import organizador
+
+EXT = ".v-project"
+
+
+def relativo(caminho, raiz):
+    return Path(caminho).resolve().relative_to(raiz).as_posix()
+
+
+def nomes(videos):
+    return {Path(v).name for v in videos}
+
+
+def achar(raiz, videos):
+    """O projeto que tem exatamente estes vídeos."""
+    for antigo in raiz.glob("*.vsession"):  # nome usado por um dia
+        os.replace(antigo, antigo.with_suffix(EXT))
+    for arq in sorted(raiz.glob("*" + EXT), reverse=True):
+        if nomes(json.loads(arq.read_text(encoding="utf-8"))["videos"]) == nomes(videos):
+            return arq
+    return None
+
+
+def gravar(raiz, videos, edicao=None, arq=None):
+    if not arq:
+        base, n = time.strftime("projeto_%Y-%m-%d_%H%M"), 1
+        arq = raiz / (base + EXT)
+        while arq.exists():
+            n += 1
+            arq = raiz / f"{base}_{n}{EXT}"
+    dados = {"videos": [relativo(v, raiz) for v in videos],
+             "edicao": relativo(edicao, raiz) if edicao else None}
+    parcial = arq.with_suffix(".parcial")
+    parcial.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(parcial, arq)  # uma queda no meio não corrompe o projeto
+    return arq
+
+
+def achar_video(raiz, nome):
+    """O vídeo pode ter ido para processados depois que o projeto foi gravado."""
+    so_nome = Path(nome).name
+    for p in (raiz / nome, raiz / "processados" / so_nome, raiz / so_nome):
+        if p.is_file():
+            return str(p.resolve())
+    return str(raiz / nome)
+
+
+def ler(arq):
+    """-> (raiz, videos, edicao)"""
+    arq = Path(arq).resolve()
+    if arq.suffix != EXT:
+        raise RuntimeError("Escolha um arquivo .v-project.")
+    dados = json.loads(arq.read_text(encoding="utf-8"))
+    raiz = arq.parent
+    edicao = raiz / dados["edicao"] if dados["edicao"] else None
+    if edicao and not (edicao / "estado.json").is_file():
+        edicao = None
+    return raiz, [achar_video(raiz, v) for v in dados["videos"]], edicao
+
+
+def de_fora(raiz, videos):
+    """Vídeos da pasta que não estão no projeto."""
+    dentro = nomes(videos)
+    return [p.relative_to(raiz).as_posix()
+            for pasta in (raiz, raiz / "processados") if pasta.is_dir()
+            for p in sorted(pasta.iterdir())
+            if p.is_file() and p.suffix.lower() in organizador.EXTENSOES and p.name not in dentro]

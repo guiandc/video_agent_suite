@@ -3,6 +3,7 @@ import json, shutil, sys, time
 from pathlib import Path
 from agentes import fala as audio
 from agentes import organizador, transcritor, observador, cortador, roteirista, redator, musica, thumbnail, resolve
+from agentes import cortes as montagem
 from agentes.comum import info_video
 
 AQUI = Path(__file__).resolve().parent
@@ -118,9 +119,11 @@ def montar_video(cfg, videos, pasta, com_musica=True):
 
     # versão cronológica fica salva para comparar com a do roteirista
     resolve.exportar(cortes, [], pasta / "timeline_cronologica.fcpxml")
+    cfg.get("progresso", lambda _: None)("roteiro")
     print("Escrevendo o roteiro...")
     clipes = roteirista.roteirizar(cfg, cortes, pasta)
 
+    cfg.get("progresso", lambda _: None)("montagem")
     pos = sum(c["fim"] - c["ini"] for c in clipes)
     musicas = []
     if com_musica:
@@ -130,6 +133,8 @@ def montar_video(cfg, videos, pasta, com_musica=True):
 
     cab = [f"# Relatório\n\nDuração final: {pos / 60:.1f} min, {len(clipes)} cortes"]
     cab += [f'- música {m["nome"]} a partir de {m["inicio"]:.0f}s ({m["nivel"]})' for m in musicas]
+    montagem.guardar(pasta, videos, [a[1] for a in analises], clipes, frases, musicas)
+
     (pasta / "relatorio.md").write_text("\n".join(cab + relatorio), encoding="utf-8")
     return clipes
 
