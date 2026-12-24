@@ -49,6 +49,10 @@ Entrada: pasta com vídeos. Saída: linha do tempo FCPXML para o DaVinci Resolve
 - Sessões `.vsession` na pasta dos vídeos: "Abrir sessão", retomar processamento interrompido e
   adicionar vídeos da mesma pasta (`agentes/sessao.py`). Não testado no Windows.
 
+- Página inicial (Novo/Abrir projeto), menu na ordem das tarefas com status, aba Vídeo com prévia,
+  vídeos ignorados e cortes revisáveis. Projeto em `.v-project` (`agentes/projeto.py`, substitui
+  `sessao.py`). Não testado no Windows.
+
 ## Ideias futuras
 Ver `IDEIAS.md`. Não implementar sem pedido.
 
@@ -65,3 +69,4 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
 - 24/12/2026: DaVinci gratuito não aceita comandos de fora; o botão abre o programa e mostra o
   arquivo para importar. Trechos devolvidos não são mantidos se o vídeo for gerado de novo.
 - 24/12/2026: o dono edita não só vlogs; o arquivo de projeto é `.vsession` (escolha dele).
+- 24/12/2026: arquivo de projeto `.v-project` (substitui `.vsession`); na tela se diz "projeto".

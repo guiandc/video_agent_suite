@@ -1,16 +1,16 @@
 """Interface no navegador. Uso: python interface.py"""
-import json, subprocess, sys, threading, traceback, webbrowser
+import json, re, subprocess, sys, threading, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 import esteira
-from agentes import cortes, estudio, sessao
+from agentes import cortes, estudio, projeto
 
 AQUI = Path(__file__).resolve().parent
 PORTA = 8765
 trava = threading.Lock()
 situacao = {"ocupado": "", "erro": "", "pasta": None, "videos": [],
-            "raiz": None, "sessao": None}
+            "raiz": None, "projeto": None, "etapa": ""}
 
 
 def escolher_videos():
@@ -23,52 +23,55 @@ def escolher_videos():
     return [str(Path(v).resolve()) for v in saida.splitlines() if v]
 
 
-def escolher_sessao():
+def escolher_projeto():
     codigo = ("import sys,tkinter as tk;from tkinter import filedialog as f;r=tk.Tk();"
               "r.withdraw();r.attributes('-topmost',True);"
-              "a=f.askopenfilename(title='Abrir sessão',filetypes=[('Sessão','*.vsession'),"
-              "('Projeto antigo (estado.json)','*.json')]);"
+              "a=f.askopenfilename(title='Abrir projeto',filetypes=[('Projeto','*.v-project')]);"
               "sys.stdout.buffer.write(str(a or '').encode('utf-8'))")
     return subprocess.run([sys.executable, "-c", codigo], capture_output=True).stdout.decode("utf-8")
 
 
 def anotar():
-    """Grava a sessão com o que está carregado."""
-    situacao["sessao"] = sessao.gravar(situacao["raiz"], situacao["videos"],
-                                       situacao["pasta"], situacao["sessao"])
+    """Grava o arquivo do projeto com o que está carregado."""
+    situacao["projeto"] = projeto.gravar(situacao["raiz"], situacao["videos"],
+                                         situacao["pasta"], situacao["projeto"])
 
 
-def abrir_sessao(arquivo):
-    raiz, videos, edicao, arq = sessao.ler(arquivo)
-    arq = arq or sessao.achar(raiz, videos)
-    situacao.update(raiz=raiz, videos=videos, pasta=edicao, sessao=arq)
+def abrir_projeto(arquivo):
+    raiz, videos, edicao = projeto.ler(arquivo)
+    situacao.update(raiz=raiz, videos=videos, pasta=edicao, projeto=Path(arquivo))
     faltam = [Path(v).name for v in videos if not Path(v).is_file()]
     if faltam:
         situacao["erro"] = "Não achei estes vídeos: " + ", ".join(faltam)
-    elif not arq:
-        anotar()  # projeto antigo ganha o arquivo .vsession
 
 
 def incompleta():
     if not situacao["videos"]:
         return False
     estado = estudio.carregar(situacao["pasta"]) if situacao["pasta"] else None
-    return not estado or sessao.nomes(estado["videos"]) != sessao.nomes(situacao["videos"])
+    return not estado or projeto.nomes(estado["videos"]) != projeto.nomes(situacao["videos"])
 
 
 def executar(dados):
     acao, pedido = dados["acao"], dados.get("pedido", "").strip()
     try:
+        if acao == "previa":
+            situacao["ocupado"], situacao["etapa"] = "Gerando a prévia...", "previa"
+            cortes.renderizar(esteira.carregar_config(), situacao["pasta"],
+                              lambda t: situacao.update(ocupado=t))
         if acao in ("video", "tudo"):
             situacao["ocupado"] = "Montando o vídeo (pode demorar)..."
+            situacao["etapa"] = "analise"
             anotar()  # antes de processar, para poder retomar se parar no meio
             situacao["pasta"] = estudio.gerar_video(situacao["videos"], pedido,
-                                                    dados.get("musica", True), situacao["pasta"])
+                                                    dados.get("musica", True), situacao["pasta"],
+                                                    lambda e: situacao.update(etapa=e))
             situacao["videos"] = estudio.carregar(situacao["pasta"])["videos"]  # foram movidos
             anotar()
         nomes = {"titulo": "título", "descricao": "descrição", "thumbnail": "thumbnail"}
         for item in (list(nomes) if acao == "tudo" else [acao] if acao in nomes else []):
             situacao["ocupado"] = f"Gerando {nomes[item]}..."
+            situacao["etapa"] = item
             if item == "thumbnail":
                 estudio.gerar_thumbnail(situacao["pasta"], "" if acao == "tudo" else pedido,
                                         dados.get("manual"))
@@ -78,7 +81,7 @@ def executar(dados):
         traceback.print_exc()
         situacao["erro"] = str(e)
     finally:
-        situacao["ocupado"] = ""
+        situacao["ocupado"] = situacao["etapa"] = ""
         trava.release()
 
 
@@ -98,13 +101,39 @@ def abrir_davinci(pasta):
         raise RuntimeError('Não achei o DaVinci. Informe o caminho em "resolve_exe" no config.json.')
 
 
-def ver_cortes(pasta):
+def ver_video(pasta):
+    """Cortes, vídeos ignorados e se há prévia pronta."""
     m = cortes.ler(pasta) if pasta else None
-    if not m:
-        return None  # projeto feito antes desta versão
-    return [{"id": r["id"], "video": Path(r["video"]).name, "ini": r["ini"], "fim": r["fim"],
-             "texto": r["texto"], "motivo": r["motivo"], "voltou": r["id"] in m["restaurados"]}
-            for r in m["removidos"]]
+    lista, sem_trecho, previa = None, [], ""
+    if m:
+        lista = [{"id": r["id"], "video": Path(r["video"]).name, "ini": r["ini"], "fim": r["fim"],
+                  "texto": r["texto"], "motivo": r["motivo"], "voltou": r["id"] in m["restaurados"],
+                  "revisado": r["id"] in m.get("revisados", [])} for r in m["removidos"]]
+        usados = {c["video"] for c in cortes.montar(m)}
+        sem_trecho = [Path(v).name for v in m["videos"] if v not in usados]
+        arq = cortes.caminho_previa(pasta, m)
+        previa = arq.name if arq.exists() else ""
+    return {"cortes": lista, "sem_trecho": sem_trecho, "previa": previa}
+
+
+def etapas(estado):
+    """Estado de cada tarefa do menu: pendente, rodando ou feito."""
+    agora, pasta = situacao["etapa"], situacao["pasta"]
+    pronto = bool(estado) and not incompleta()
+    res = {"arquivos": "feito" if situacao["videos"] else "pendente"}
+    for nome in ("roteiro", "video", "relatorio"):
+        res[nome] = "feito" if pronto and (nome == "video" or (pasta / f"{nome}.md").exists()) \
+            else "pendente"
+    if agora in ("analise", "roteiro", "montagem"):
+        res.update(video="rodando",
+                   roteiro={"analise": "pendente", "roteiro": "rodando", "montagem": "feito"}[agora],
+                   relatorio="rodando" if agora == "montagem" else "pendente")
+    elif agora == "previa":
+        res["video"] = "rodando"
+    for item in ("titulo", "descricao", "thumbnail"):
+        res[item] = "rodando" if agora == item else \
+            "feito" if estado.get("itens", {}).get(item) else "pendente"
+    return res
 
 
 def layouts():
@@ -120,11 +149,12 @@ def ver_estado():
     roteiro = pasta / "roteiro.md" if pasta else None
     relatorio = pasta / "relatorio.md" if pasta else None
     raiz = situacao["raiz"]
-    return {"sessao": situacao["sessao"].name if situacao["sessao"] else "",
+    return {**ver_video(pasta), "etapas": etapas(estado),
+            "projeto": situacao["projeto"].name if situacao["projeto"] else "",
             "incompleta": incompleta() and not situacao["ocupado"],
-            "fora": sessao.de_fora(raiz, situacao["videos"]) if raiz else [],
+            "fora": projeto.de_fora(raiz, situacao["videos"]) if raiz else [],
             "ocupado": situacao["ocupado"], "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
-            "layouts": layouts(), "cortes": ver_cortes(pasta), "pasta": str(pasta or ""), "itens": estado.get("itens", {}),
+            "layouts": layouts(), "pasta": str(pasta or ""), "itens": estado.get("itens", {}),
             "pedidos": estado.get("pedidos", {}),
             "roteiro": roteiro.read_text(encoding="utf-8") if roteiro and roteiro.exists() else "",
             "relatorio": relatorio.read_text(encoding="utf-8") if relatorio and relatorio.exists() else ""}
@@ -134,12 +164,27 @@ class Pagina(BaseHTTPRequestHandler):
     def responder(self, corpo, tipo="application/json", codigo=200):
         if tipo == "application/json":
             corpo = json.dumps(corpo).encode()
+        total, faixa = len(corpo), None
+        # o navegador só deixa avançar um vídeo se o servidor aceitar pedir pedaços
+        pedido = self.headers.get("Range", "")
+        if codigo == 200 and tipo == "video/mp4" and (r := re.match(r"bytes=(\d+)-(\d*)", pedido)):
+            ini = int(r[1])
+            fim = min(int(r[2] or total - 1), total - 1)
+            if ini <= fim:
+                corpo, faixa, codigo = corpo[ini:fim + 1], f"bytes {ini}-{fim}/{total}", 206
         self.send_response(codigo)
         self.send_header("Content-Type", tipo)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(corpo)))
+        if tipo == "video/mp4":
+            self.send_header("Accept-Ranges", "bytes")
+        if faixa:
+            self.send_header("Content-Range", faixa)
         self.end_headers()
-        self.wfile.write(corpo)
+        try:
+            self.wfile.write(corpo)
+        except ConnectionError:  # o navegador desistiu do pedaço do vídeo
+            pass
 
     def local(self):  # só aceita o próprio computador
         return self.headers.get("Host") in (f"127.0.0.1:{PORTA}", f"localhost:{PORTA}")
@@ -155,6 +200,18 @@ class Pagina(BaseHTTPRequestHandler):
             arq = situacao["pasta"] / Path(unquote(self.path.split("?")[0])).name
             if arq.suffix == ".jpg" and arq.exists():
                 return self.responder(arq.read_bytes(), "image/jpeg")
+        if self.path.startswith("/quadro/") and situacao["pasta"]:
+            try:
+                arq = cortes.quadro(esteira.carregar_config(), situacao["pasta"],
+                                    int(self.path.split("?")[0].split("/")[2]))
+                return self.responder(arq.read_bytes(), "image/jpeg")
+            except Exception:
+                traceback.print_exc()
+        if self.path.startswith("/video-previa") and situacao["pasta"]:
+            m = cortes.ler(situacao["pasta"])
+            arq = cortes.caminho_previa(situacao["pasta"], m) if m else None
+            if arq and arq.exists():
+                return self.responder(arq.read_bytes(), "video/mp4")
         if self.path.startswith("/previa/") and situacao["pasta"]:
             try:
                 arq = cortes.previa(esteira.carregar_config(), situacao["pasta"],
@@ -179,9 +236,9 @@ class Pagina(BaseHTTPRequestHandler):
                     pasta = estudio.ultimo_projeto(videos)  # valida a seleção
                     raiz = esteira.raiz(videos)
                     situacao.update(raiz=raiz, videos=videos, pasta=pasta,
-                                    sessao=sessao.achar(raiz, videos))
-                    if situacao["sessao"]:
-                        abrir_sessao(situacao["sessao"])
+                                    projeto=projeto.achar(raiz, videos))
+                    if situacao["projeto"]:
+                        abrir_projeto(situacao["projeto"])
                     elif pasta:
                         anotar()
             except RuntimeError as e:
@@ -190,15 +247,15 @@ class Pagina(BaseHTTPRequestHandler):
                 trava.release()
         elif self.path == "/abrir":
             try:
-                if arquivo := escolher_sessao():
-                    abrir_sessao(arquivo)
+                if arquivo := escolher_projeto():
+                    abrir_projeto(arquivo)
             except Exception as e:
                 traceback.print_exc()
                 situacao["erro"] = f"Não consegui abrir: {e}"
             finally:
                 trava.release()
         elif self.path == "/adicionar" and situacao["raiz"]:
-            livres = sessao.de_fora(situacao["raiz"], situacao["videos"])
+            livres = projeto.de_fora(situacao["raiz"], situacao["videos"])
             novos = [str(situacao["raiz"] / n) for n in dados.get("nomes", []) if n in livres]
             if novos:
                 situacao["videos"] = situacao["videos"] + novos
@@ -216,10 +273,15 @@ class Pagina(BaseHTTPRequestHandler):
                 situacao["erro"] = str(e)
             finally:
                 trava.release()
-        elif self.path in ("/cortes", "/davinci") and situacao["pasta"]:
+        elif self.path == "/fechar":
+            situacao.update(pasta=None, videos=[], raiz=None, projeto=None)
+            trava.release()
+        elif self.path in ("/cortes", "/revisado", "/davinci") and situacao["pasta"]:
             try:
                 if self.path == "/cortes":
                     cortes.alternar(situacao["pasta"], int(dados["id"]))
+                elif self.path == "/revisado":
+                    cortes.revisar(situacao["pasta"], int(dados["id"]))
                 else:
                     abrir_davinci(situacao["pasta"])
             except Exception as e:

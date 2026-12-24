@@ -34,8 +34,10 @@ def ultimo_projeto(videos):
     return None
 
 
-def gerar_video(videos, pedido="", com_musica=True, anterior=None):
+def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=None):
     cfg = esteira.carregar_config()
+    if progresso:
+        cfg["progresso"] = progresso
     videos = [str(Path(v).resolve()) for v in videos]
     origem = esteira.raiz(videos)
     # ao acrescentar vídeos, o projeto continua: leva pedidos, textos e thumbnail
@@ -48,6 +50,8 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None):
     clipes = esteira.montar_video(cfg, videos, pasta, com_musica)
     estado["clipes"] = [{k: c[k] for k in ("video", "ini", "fim", "fala", "visao", "destaques")}
                         for c in clipes]
+    if anterior:
+        cortes.herdar_revisados(anterior, pasta)
     # leva a thumbnail e o texto já aprovados para a pasta nova
     imagem = estado["itens"].get("thumbnail")
     for chave in ("arquivo", "base"):

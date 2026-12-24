@@ -21,4 +21,4 @@ estilo/estilo.json
 estilo/canal.txt
 estilo/elementos/*
 !estilo/elementos/*.exemplo.png
-*.vsession
+*.v-project

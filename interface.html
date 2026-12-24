@@ -1,7 +1,7 @@
 <!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Esteira de vlogs</title>
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;height:100vh;display:flex;font:15px system-ui;background:#15171c;color:#e8e8e8}
+body{margin:0;overflow:hidden;height:100vh;display:flex;font:15px system-ui;background:#15171c;color:#e8e8e8}
 nav{width:200px;flex:none;background:#1b1e25;padding:16px 10px;display:flex;flex-direction:column;gap:4px}
 nav b{padding:0 10px 12px}
 nav button{background:none;text-align:left}nav button.ativo{background:#2c3342}
@@ -22,23 +22,47 @@ details{margin-top:14px;background:#1f232b;border-radius:10px;padding:10px 14px}
 .balao{display:flex;gap:8px;align-items:center;background:#2c3342;border-radius:12px;padding:6px 6px 6px 12px}
 .balao button{background:none;color:#aaa;padding:2px 6px}
 #linha{display:flex;gap:8px}#pedido{flex:1;resize:none}
-.corte{background:#1f232b;border-radius:10px;padding:12px 14px;margin-bottom:10px}.corte p{margin:6px 0}
-.corte.voltou{border-left:4px solid #4ccb7a}.corte button{margin-right:8px}video{display:block;width:100%;max-height:45vh;margin-top:10px}
-#davinci{margin-top:12px}#status{color:#ffd24d;padding:0 24px}#erro{color:#ff7b7b;padding:0 24px;white-space:pre-wrap}small{color:#999}
+#inicio{margin:auto;text-align:center}#inicio h1{font-size:34px;margin:0}#inicio .por{color:#999;margin:6px 0 32px}
+#inicio button{font-size:17px;padding:14px 26px;margin:0 8px}#erro_inicio{color:#ff7b7b;margin-top:16px}
+#app{display:flex;flex:1;min-width:0;height:100vh}
+nav button{display:flex;align-items:center;gap:10px}#marca{font-weight:bold;margin-bottom:8px}
+.icone{width:14px;height:14px;flex:none;border-radius:50%;border:2px dashed #777;font-size:10px;line-height:10px;text-align:center}
+.icone.rodando{border:2px solid #555;border-top-color:#ffd24d;animation:gira .8s linear infinite}
+.icone.feito{border:2px solid #4ccb7a;background:#4ccb7a;color:#10231a;font-weight:bold}.icone.feito::after{content:"✓"}
+@keyframes gira{to{transform:rotate(360deg)}}
+summary{cursor:pointer;font-weight:bold}
+.corte{display:flex;gap:12px;background:#15171c;border-radius:10px;padding:10px;margin-top:10px}.corte p{margin:4px 0}
+.corte.voltou{border-left:4px solid #4ccb7a}.corte button{margin:4px 8px 0 0;padding:6px 10px}.corte.revisado{opacity:.65}
+.mini{position:relative;width:160px;flex:none;align-self:flex-start;cursor:pointer}.mini img{width:160px;height:90px;object-fit:cover;cursor:pointer}
+.mini span{position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:#000a;display:flex;align-items:center;justify-content:center}
+#previa_video video{width:100%;max-height:55vh}#davinci{margin-bottom:4px}
+#janela{position:fixed;inset:0;background:#000c;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px}
+#janela video{width:min(900px,92vw);max-height:80vh}
+#status{color:#ffd24d;padding:0 24px}#erro{color:#ff7b7b;padding:0 24px;white-space:pre-wrap}small{color:#999}
 </style>
-<nav id="menu"><b>Esteira de vlogs</b></nav>
+<div id="inicio">
+ <h1>Video Agent Suite</h1><div class="por">by guiandc</div>
+ <button id="novo">Novo projeto</button><button id="abrir_p">Abrir projeto</button>
+ <div id="erro_inicio"></div>
+</div>
+<div id="app" hidden>
+<nav id="menu"><button id="marca" title="Voltar à página inicial">Video Agent Suite</button></nav>
 <main>
  <header><h1 id="titulo_tela"></h1><button id="recarregar">⟳</button></header>
  <div id="status"></div><div id="erro"></div>
  <div id="conteudo"><div class="caixa">
   <div id="arquivos">
-   <button onclick="enviar('/videos',{})">Selecionar vídeos</button>
-   <button onclick="enviar('/abrir',{})">Abrir sessão</button>
    <p id="lista"></p>
    <label><input type="checkbox" id="musica" checked> com música</label>
    <p><button onclick="pedir('tudo','')">Gerar tudo</button></p>
    <small id="saida"></small>
    <div id="fora"></div>
+  </div>
+  <div id="aba_video">
+   <button id="davinci">Abrir no DaVinci</button>
+   <details open><summary>Preview do vídeo</summary><div id="previa_video"></div></details>
+   <details><summary id="t_ignorados"></summary><div id="ignorados"></div></details>
+   <details><summary id="t_cortes"></summary><div id="cortes"></div></details>
   </div>
   <div id="previa"></div>
   <details id="manual"><summary>Ajustes manuais (sem IA)</summary>
@@ -52,13 +76,14 @@ details{margin-top:14px;background:#1f232b;border-radius:10px;padding:10px 14px}
   <div id="linha"><textarea id="pedido" rows="2"></textarea><button id="mandar">Enviar</button></div>
  </div></div>
 </main>
+</div>
+<div id="janela" hidden><video controls></video><button>Fechar</button></div>
 <script>
 // item: o que é gerado e recebe os pedidos (o roteiro muda junto com o vídeo)
 const telas={
  arquivos:{nome:"Arquivos"},
- video:{nome:"Vídeo",item:"video",dica:"Ex.: não corte a parte da placa de vídeo"},
- cortes:{nome:"Cortes"},
  roteiro:{nome:"Roteiro",item:"video",dica:"Ex.: comece pela montagem do PC (o vídeo é montado de novo)"},
+ video:{nome:"Vídeo",item:"video",dica:"Ex.: não corte a parte da placa de vídeo"},
  titulo:{nome:"Título",item:"titulo",dica:"Ex.: sem emoji"},
  descricao:{nome:"Descrição",item:"descricao",dica:"Ex.: deixe mais curta"},
  thumbnail:{nome:"Thumbnail",item:"thumbnail",dica:"Ex.: centralize a logo e deixe grande"},
@@ -66,13 +91,13 @@ const telas={
 const opcoes=l=>l.map(v=>`<option>${v}</option>`).join("");
 m_pos.innerHTML=opcoes(["centro","superior_esquerdo","superior_centro","superior_direito","inferior_esquerdo","inferior_centro","inferior_direito"]);
 m_tam.innerHTML=opcoes(["pequeno","medio","grande"]);
-let tela="arquivos",estado=null,alvo=[500,500],rascunhos={},enviado=null,desenhado="",aberto=null;
-for(const k in telas){const b=document.createElement("button");b.textContent=telas[k].nome;b.dataset.tela=k;b.onclick=()=>abrir(k);menu.append(b)}
-function abrir(k){aberto=null;rascunhos[tela]=pedido.value;tela=k;pedido.value=rascunhos[k]||"";desenhado="";erro.textContent="";mostrar(estado)}
+let tela="arquivos",estado=null,alvo=[500,500],rascunhos={},enviado=null,desenhado="",partes={};
+for(const k in telas){const b=document.createElement("button"),i=document.createElement("span");b.append(i,telas[k].nome);b.dataset.tela=k;b.onclick=()=>abrir(k);menu.append(b)}
+function abrir(k){rascunhos[tela]=pedido.value;tela=k;pedido.value=rascunhos[k]||"";desenhado="";erro.textContent="";mostrar(estado)}
 
 async function enviar(url,dados){
  try{const r=await fetch(url,{method:"POST",headers:{"X-Esteira":"1"},body:JSON.stringify(dados)});const e=await r.json();
-  if(r.ok){erro.textContent="";mostrar(e);return true}erro.textContent=e.erro||"Falhou"}catch{erro.textContent="Sem resposta. A janela preta está aberta?"}
+  if(r.ok){erro.textContent="";mostrar(e);return true}erro.textContent=erro_inicio.textContent=e.erro||"Falhou"}catch{erro.textContent=erro_inicio.textContent="Sem resposta. A janela preta está aberta?"}
 }
 const pedir=(acao,texto,manual)=>enviar("/acao",{acao,pedido:texto,musica:musica.checked,manual});
 function aplicarManual(){pedir("thumbnail","manual",{texto:m_texto.value,layout:m_layout.value,
@@ -86,28 +111,28 @@ recarregar.onclick=()=>{const i=telas[tela].item;
 
 function mostrar(e){
  if(!e)return;estado=e;const t=telas[tela];
- status.textContent=e.ocupado;
+ status.textContent=e.ocupado;erro_inicio.textContent=e.erro;
+ const dentro=e.videos.length>0;inicio.hidden=dentro;app.hidden=!dentro;
+ if(!dentro){tela="arquivos";rascunhos={};enviado=null;partes={};pedido.value="";erro.textContent="";desenhado="";return}
  if(e.erro){erro.textContent=e.erro;
   if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
  // só redesenha quando algo muda, para não atrapalhar quem está digitando
- const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.sessao,e.incompleta,e.fora,e.ocupado]);
+ const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.fora,e.sem_trecho,e.previa,e.etapas,e.ocupado]);
  if(chave==desenhado)return;desenhado=chave;
  titulo_tela.textContent=t.nome;
- menu.querySelectorAll("button").forEach(b=>b.classList.toggle("ativo",b.dataset.tela==tela));
+ menu.querySelectorAll("[data-tela]").forEach(b=>{b.classList.toggle("ativo",b.dataset.tela==tela);const s=e.etapas[b.dataset.tela];
+  b.firstChild.className="icone "+s;b.title={pendente:"Não iniciado",rodando:"Executando",feito:"Concluído"}[s]});
+ aba_video.hidden=tela!="video";
  arquivos.hidden=tela!="arquivos";chat.hidden=recarregar.hidden=!t.item;
  recarregar.title=t.item=="video"?"Montar o vídeo de novo":"Gerar outra versão";
  pedido.placeholder=t.dica||"";
  lista.textContent=e.videos.length?e.videos.length+" vídeo(s): "+e.videos.join(", "):"Nenhum vídeo selecionado.";
  saida.textContent=e.pasta?"Arquivos em: "+e.pasta:"";
 
- if(e.sessao)saida.textContent="Sessão: "+e.sessao+(e.pasta?" · arquivos em: "+e.pasta:"");
- if(e.incompleta&&e.sessao)saida.textContent+=" · processamento não terminado, clique em Gerar tudo para continuar";
- fora.replaceChildren();
- if(e.fora.length){const h=document.createElement("p");h.textContent="Vídeos desta pasta que não estão no projeto:";fora.append(h);
-  for(const n of e.fora){const l=document.createElement("label"),c=document.createElement("input");c.type="checkbox";c.value=n;
-   l.style.display="block";l.append(c," "+n);fora.append(l)}
-  const p=document.createElement("p");p.append(botao("Adicionar e montar",()=>enviar("/adicionar",
-   {nomes:[...fora.querySelectorAll("input:checked")].map(c=>c.value),musica:musica.checked})));fora.append(p)}
+ saida.textContent=(e.projeto?"Projeto: "+e.projeto:"")+(e.pasta?" · arquivos em: "+e.pasta:"")
+  +(e.incompleta&&e.projeto?" · processamento não terminado, clique em Gerar tudo para continuar":"");
+ parte("fora",[e.fora],()=>listaFora(fora,e.fora));
+ abaVideo(e);
 
  previa.replaceChildren();const thumb=e.itens.thumbnail;
  manual.hidden=!(tela=="thumbnail"&&thumb&&thumb.final);
@@ -116,13 +141,10 @@ function mostrar(e){
    alvo=[Math.round((ev.clientX-r.left)/r.width*1000),Math.round((ev.clientY-r.top)/r.height*1000)];m_seta.checked=true;aplicarManual()};
   const f=thumb.final;if(f){m_layout.innerHTML=opcoes(e.layouts);m_texto.value=f.texto;m_layout.value=f.layout;
    m_logo.checked=f.logo.mostrar;m_pos.value=f.logo.posicao;m_tam.value=f.logo.tamanho;m_seta.checked=f.seta.mostrar;alvo=f.seta.alvo}}
- else if(tela=="cortes")listar(e);
- else if(tela!="arquivos"){
-  const texto=tela=="video"?(e.pasta?"Linha do tempo pronta. Importe no DaVinci Resolve o arquivo FCPXML desta pasta:\n"+e.pasta:"")
-   :tela=="roteiro"?e.roteiro:tela=="relatorio"?e.relatorio:e.itens[tela];
+ else if(tela!="arquivos"&&tela!="video"){
+  const texto=tela=="roteiro"?e.roteiro:tela=="relatorio"?e.relatorio:e.itens[tela];
   const p=document.createElement(texto?"pre":"p");
-  p.textContent=texto||(e.videos.length?"Ainda não foi gerado.":"Selecione os vídeos na tela Arquivos.");previa.append(p);
-  if(tela=="video"&&e.pasta){const b=botao("Abrir no DaVinci",abrirDavinci);b.id="davinci";previa.append(b)}}
+  p.textContent=texto||(e.videos.length?"Ainda não foi gerado.":"Selecione os vídeos na tela Arquivos.");previa.append(p)}
 
  historico.replaceChildren();
  (e.pedidos[t.item]||[]).forEach((p,n)=>{const b=document.createElement("div"),s=document.createElement("span"),x=document.createElement("button");
@@ -130,6 +152,7 @@ function mostrar(e){
   x.onclick=()=>enviar("/remover",{tipo:t.item,indice:n});b.append(s,x);historico.append(b)});
  historico.scrollTop=historico.scrollHeight;
  document.querySelectorAll("main button").forEach(b=>b.disabled=!!e.ocupado);
+ davinci.disabled=!!e.ocupado||!e.pasta;marca.disabled=!!e.ocupado;
 }
 const botao=(texto,acao)=>{const b=document.createElement("button");b.textContent=texto;b.onclick=acao;return b};
 const tempo=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
@@ -139,20 +162,50 @@ async function abrirDavinci(){
  try{await navigator.clipboard.writeText(estado.pasta+sep+"timeline.fcpxml")}catch{}
  if(await enviar("/davinci",{})&&!estado.erro)
   status.textContent="No DaVinci, abra um projeto, aperte Ctrl+Shift+I, cole (Ctrl+V) e Enter."}
-function listar(e){
- const aviso=t=>{const p=document.createElement("p");p.textContent=t;previa.append(p)};
- if(!e.cortes)return aviso(e.pasta?"Este projeto é anterior a esta tela. Gere o vídeo de novo.":"Gere o vídeo primeiro.");
- if(!e.cortes.length)return aviso("Nada relevante ficou de fora.");
- aviso("Devolver ou tirar um trecho regrava a timeline.fcpxml. Se o DaVinci já a importou, importe de novo.");
- for(const c of e.cortes){const d=document.createElement("div"),t=document.createElement("b"),f=document.createElement("p"),m=document.createElement("small"),l=document.createElement("p");
-  d.className="corte"+(c.voltou?" voltou":"");t.textContent=`${c.video} · ${tempo(c.ini)} a ${tempo(c.fim)}`+(c.voltou?" · de volta ao vídeo":"");
-  f.textContent=c.texto||"(sem fala)";m.textContent=c.motivo;
-  l.append(botao("▶ Assistir",()=>{aberto=aberto===c.id?null:c.id;desenhado="";mostrar(estado)}),
-   botao(c.voltou?"Tirar de novo":"Devolver ao vídeo",()=>enviar("/cortes",{id:c.id})));
-  d.append(t,f,m,l);
-  if(aberto===c.id){const v=document.createElement("video");v.controls=v.autoplay=true;v.src="/previa/"+c.id+"?"+encodeURIComponent(e.pasta);d.append(v)}
-  previa.append(d)}
+// só refaz um pedaço da tela quando os dados dele mudam, para não parar um vídeo tocando
+function parte(nome,dados,desenhar){const k=JSON.stringify(dados);if(partes[nome]!==k){partes[nome]=k;desenhar()}}
+const texto=(tag,t)=>{const p=document.createElement(tag);p.textContent=t;return p};
+function listaFora(onde,nomes){onde.replaceChildren();if(!nomes.length)return;
+ onde.append(texto("p","Vídeos desta pasta que não estão no projeto:"));
+ for(const n of nomes){const l=document.createElement("label"),c=document.createElement("input");c.type="checkbox";c.value=n;
+  l.style.display="block";l.append(c," "+n);onde.append(l)}
+ const p=document.createElement("p");p.append(botao("Adicionar e montar",()=>enviar("/adicionar",
+  {nomes:[...onde.querySelectorAll("input:checked")].map(c=>c.value),musica:musica.checked})));onde.append(p)}
+function abaVideo(e){
+ parte("previa",[e.pasta,e.previa,!!e.cortes],()=>{previa_video.replaceChildren();
+  if(e.previa){const v=document.createElement("video");v.controls=true;v.preload="metadata";v.src="/video-previa?"+e.previa;previa_video.append(v)}
+  else if(e.cortes){previa_video.append(texto("p","A prévia mostra os cortes e a música em baixa resolução. Em vídeos longos, demora."),
+   botao("Gerar prévia",()=>pedir("previa","")))}
+  else previa_video.append(texto("p",e.pasta?"Este projeto é antigo. Monte o vídeo de novo (⟳) para ter prévia e cortes.":"O vídeo ainda não foi gerado."))});
+ parte("ignorados",[e.fora,e.sem_trecho],()=>{t_ignorados.textContent=`Vídeos ignorados (${e.fora.length+e.sem_trecho.length})`;
+  const d=document.createElement("div");listaFora(d,e.fora);ignorados.replaceChildren(d);
+  if(e.sem_trecho.length){ignorados.append(texto("p","No projeto, mas sem nenhum trecho no vídeo final:"));for(const n of e.sem_trecho)ignorados.append(texto("p","• "+n))}
+  if(!e.fora.length&&!e.sem_trecho.length)ignorados.append(texto("p","Nenhum vídeo foi ignorado."))});
+ parte("cortes",[e.pasta,e.cortes],()=>{const l=e.cortes||[],vistos=l.filter(c=>c.revisado).length;
+  t_cortes.textContent=`Cortes (${l.length})`+(vistos?` · ${vistos} revisado(s)`:"");cortes.replaceChildren();
+  if(!e.cortes)return cortes.append(texto("p","Os cortes aparecem depois que o vídeo for montado."));
+  if(!l.length)return cortes.append(texto("p","Nenhum corte foi feito."));
+  cortes.append(texto("p","Devolver um trecho regrava a timeline.fcpxml. Se o DaVinci já a importou, importe de novo."));
+  for(const c of l)cortes.append(cartao(c,e.pasta))});
 }
+function cartao(c,pasta,mostrarTudo){
+ const d=document.createElement("div"),info=document.createElement("div"),botoes=document.createElement("div");
+ d.className="corte"+(c.voltou?" voltou":"")+(c.revisado?" revisado":"");
+ const aberto=!c.revisado||mostrarTudo;
+ info.append(texto("b",`${c.video} · ${tempo(c.ini)} a ${tempo(c.fim)}`+(c.revisado?" · ✓ revisado":"")+(c.voltou?" · de volta ao vídeo":"")));
+ if(aberto){const m=document.createElement("div"),i=new Image();m.className="mini";m.title="Assistir";i.loading="lazy";
+  i.src=`/quadro/${c.id}?${encodeURIComponent(pasta)}`;m.append(i,texto("span","▶"));m.onclick=()=>assistir(`/previa/${c.id}?${encodeURIComponent(pasta)}`);d.append(m);
+  info.append(texto("p",c.texto||"(sem fala)"),texto("small",c.motivo));
+  botoes.append(botao(c.voltou?"Tirar de novo":"Devolver ao vídeo",()=>enviar("/cortes",{id:c.id})),
+   botao(c.revisado?"Desmarcar revisado":"Marcar como revisado",()=>enviar("/revisado",{id:c.id})))}
+ else botoes.append(botao("Ver de novo",()=>d.replaceWith(cartao(c,pasta,true))));
+ info.append(botoes);d.append(info);return d}
+const tocador=janela.querySelector("video");
+function assistir(src){tocador.src=src;janela.hidden=false;tocador.play().catch(()=>{})}
+function fechar(){janela.hidden=true;tocador.pause();tocador.removeAttribute("src")}
+janela.onclick=ev=>{if(ev.target!==tocador)fechar()};document.addEventListener("keydown",ev=>{if(ev.key=="Escape")fechar()});
+novo.onclick=()=>enviar("/videos",{});abrir_p.onclick=()=>enviar("/abrir",{});marca.onclick=()=>enviar("/fechar",{});
+davinci.onclick=abrirDavinci;
 const atualizar=async()=>{try{mostrar(await (await fetch("/estado")).json())}catch{}};
 atualizar();setInterval(atualizar,1500);
 </script>

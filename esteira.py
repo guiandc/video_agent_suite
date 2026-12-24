@@ -119,9 +119,11 @@ def montar_video(cfg, videos, pasta, com_musica=True):
 
     # versão cronológica fica salva para comparar com a do roteirista
     resolve.exportar(cortes, [], pasta / "timeline_cronologica.fcpxml")
+    cfg.get("progresso", lambda _: None)("roteiro")
     print("Escrevendo o roteiro...")
     clipes = roteirista.roteirizar(cfg, cortes, pasta)
 
+    cfg.get("progresso", lambda _: None)("montagem")
     pos = sum(c["fim"] - c["ini"] for c in clipes)
     musicas = []
     if com_musica:

@@ -1,9 +1,9 @@
-"""Arquivo .vsession: marca um projeto na pasta dos vídeos, para continuar depois."""
+"""Arquivo .v-project: marca um projeto na pasta dos vídeos, para continuar depois."""
 import json, os, time
 from pathlib import Path
 from . import organizador
 
-EXT = ".vsession"
+EXT = ".v-project"
 
 
 def relativo(caminho, raiz):
@@ -15,7 +15,9 @@ def nomes(videos):
 
 
 def achar(raiz, videos):
-    """A sessão que tem exatamente estes vídeos."""
+    """O projeto que tem exatamente estes vídeos."""
+    for antigo in raiz.glob("*.vsession"):  # nome usado por um dia
+        os.replace(antigo, antigo.with_suffix(EXT))
     for arq in sorted(raiz.glob("*" + EXT), reverse=True):
         if nomes(json.loads(arq.read_text(encoding="utf-8"))["videos"]) == nomes(videos):
             return arq
@@ -24,7 +26,7 @@ def achar(raiz, videos):
 
 def gravar(raiz, videos, edicao=None, arq=None):
     if not arq:
-        base, n = time.strftime("sessao_%Y-%m-%d_%H%M"), 1
+        base, n = time.strftime("projeto_%Y-%m-%d_%H%M"), 1
         arq = raiz / (base + EXT)
         while arq.exists():
             n += 1
@@ -33,12 +35,12 @@ def gravar(raiz, videos, edicao=None, arq=None):
              "edicao": relativo(edicao, raiz) if edicao else None}
     parcial = arq.with_suffix(".parcial")
     parcial.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(parcial, arq)  # uma queda no meio não corrompe a sessão
+    os.replace(parcial, arq)  # uma queda no meio não corrompe o projeto
     return arq
 
 
 def achar_video(raiz, nome):
-    """O vídeo pode ter ido para processados depois que a sessão foi gravada."""
+    """O vídeo pode ter ido para processados depois que o projeto foi gravado."""
     so_nome = Path(nome).name
     for p in (raiz / nome, raiz / "processados" / so_nome, raiz / so_nome):
         if p.is_file():
@@ -47,25 +49,20 @@ def achar_video(raiz, nome):
 
 
 def ler(arq):
-    """Aceita .vsession ou o estado.json dos projetos antigos. -> (raiz, videos, edicao, sessão)"""
+    """-> (raiz, videos, edicao)"""
     arq = Path(arq).resolve()
+    if arq.suffix != EXT:
+        raise RuntimeError("Escolha um arquivo .v-project.")
     dados = json.loads(arq.read_text(encoding="utf-8"))
-    if arq.name == "estado.json":
-        raiz, edicao, sessao = arq.parent.parent.parent, arq.parent, None
-    elif arq.suffix == EXT:
-        raiz, sessao = arq.parent, arq
-        edicao = raiz / dados["edicao"] if dados["edicao"] else None
-        if edicao and not (edicao / "estado.json").is_file():
-            edicao = None
-    else:
-        raise RuntimeError("Escolha um arquivo .vsession ou estado.json.")
-    videos = [achar_video(raiz, Path(v).relative_to(raiz) if Path(v).is_absolute() else v)
-              for v in dados["videos"]]
-    return raiz, videos, edicao, sessao
+    raiz = arq.parent
+    edicao = raiz / dados["edicao"] if dados["edicao"] else None
+    if edicao and not (edicao / "estado.json").is_file():
+        edicao = None
+    return raiz, [achar_video(raiz, v) for v in dados["videos"]], edicao
 
 
 def de_fora(raiz, videos):
-    """Vídeos da pasta que não estão na sessão."""
+    """Vídeos da pasta que não estão no projeto."""
     dentro = nomes(videos)
     return [p.relative_to(raiz).as_posix()
             for pasta in (raiz, raiz / "processados") if pasta.is_dir()
