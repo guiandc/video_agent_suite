@@ -1,5 +1,5 @@
 """Interface no navegador. Uso: python interface.py"""
-import base64, json, re, subprocess, sys, threading, traceback, webbrowser
+import json, os, re, subprocess, sys, threading, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -70,7 +70,7 @@ def executar(dados):
             situacao["ocupado"] = f"Gerando {nomes[item]}..."
             situacao["etapa"] = item
             if item == "thumbnail":
-                estudio.gerar_thumbnail(situacao["pasta"], "" if acao == "tudo" else pedido)
+                estudio.gerar_thumbnail(situacao["pasta"])
             else:
                 estudio.gerar_texto(situacao["pasta"], item, "" if acao == "tudo" else pedido)
     except Exception as e:
@@ -145,17 +145,40 @@ def etapas(estado):
     return res
 
 
+def data_thumb(pasta, estado):
+    """Muda quando o JPG é exportado de novo pelo GIMP, e a tela recarrega."""
+    item = estado.get("itens", {}).get("thumbnail")
+    arq = pasta / item["arquivo"] if item else None
+    return arq.stat().st_mtime if arq and arq.exists() else 0
+
+
+def abrir_gimp(pasta):
+    item = (estudio.carregar(pasta) or {}).get("itens", {}).get("thumbnail") or {}
+    ora = pasta / Path(item.get("arquivo", "x")).with_suffix(".ora").name
+    if not ora.exists():
+        raise RuntimeError("Gere a thumbnail de novo (⟳) para criar o arquivo do GIMP.")
+    exe = esteira.carregar_config().get("gimp_exe") or procurar_gimp()
+    if not exe or not Path(exe).is_file():
+        raise RuntimeError('Não achei o GIMP. Instale-o ou informe "gimp_exe" no config.json.')
+    subprocess.Popen([str(exe), str(ora)])
+
+
+def procurar_gimp():
+    pastas = [os.environ.get("ProgramFiles"), os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs")]
+    achados = [p for base in pastas if base for p in Path(base).glob("GIMP*/bin/gimp-[0-9]*.exe")
+               if "console" not in p.name]
+    return max(achados, default=None)
+
+
 def ver_estado():
     pasta = situacao["pasta"]
     estado = (estudio.carregar(pasta) if pasta else None) or {}
     roteiro = pasta / "roteiro.md" if pasta else None
     relatorio = pasta / "relatorio.md" if pasta else None
-    if estado.get("itens", {}).get("thumbnail"):
-        estudio.thumb_de(estado)
     return {**ver_video(pasta), "etapas": etapas(estado),
             "projeto": situacao["projeto"].name if situacao["projeto"] else "",
             "incompleta": incompleta() and not situacao["ocupado"],
-            "elementos": estudio.elementos(),
+            "thumb_data": data_thumb(pasta, estado),
             "ocupado": situacao["ocupado"], "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
             "pasta": str(pasta or ""), "itens": estado.get("itens", {}),
             "pedidos": estado.get("pedidos", {}),
@@ -213,14 +236,10 @@ class Pagina(BaseHTTPRequestHandler):
             pass
 
     def midia(self):
-        """Fundos, elementos, fonte e vídeos ignorados."""
+        """Vídeos ignorados."""
         url = urlsplit(self.path)
         partes = [unquote(p) for p in url.path.split("/")[1:]]
         cfg = esteira.carregar_config()
-        if partes[0] == "elemento" and partes[1] in estudio.elementos():
-            return self.responder((AQUI / "estilo" / "elementos" / partes[1]).read_bytes(), "image/png")
-        if partes[0] == "fonte" and Path(cfg.get("fonte_thumb", "")).is_file():
-            return self.responder(Path(cfg["fonte_thumb"]).read_bytes(), "font/ttf")
         if partes[0] in ("ign_quadro", "ign_video", "ign_leve"):
             video = ignorado(url.query)
             if partes[0] == "ign_video":
@@ -247,8 +266,6 @@ class Pagina(BaseHTTPRequestHandler):
             return self.responder({}, codigo=403)
         if self.path == "/":
             return self.responder((AQUI / "interface.html").read_bytes(), "text/html; charset=utf-8")
-        if self.path == "/editor.js":
-            return self.responder((AQUI / "editor.js").read_bytes(), "text/javascript; charset=utf-8")
         if self.path == "/estado":
             return self.responder(ver_estado())
         if self.path.startswith("/imagem/") and situacao["pasta"]:
@@ -262,7 +279,7 @@ class Pagina(BaseHTTPRequestHandler):
                 return self.responder(arq.read_bytes(), "image/jpeg")
             except Exception:
                 traceback.print_exc()
-        if self.path.startswith(("/elemento/", "/fonte", "/ign_")):
+        if self.path.startswith("/ign_"):
             try:
                 return self.midia()
             except Exception:
@@ -284,19 +301,6 @@ class Pagina(BaseHTTPRequestHandler):
         dados = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         if not trava.acquire(blocking=False):
             return self.responder({"erro": "Aguarde a tarefa atual terminar."}, codigo=409)
-        if self.path in ("/thumb", "/desfazer") and situacao["pasta"]:
-            try:  # salvamentos automáticos não apagam o erro que está na tela
-                if self.path == "/desfazer":
-                    estudio.desfazer_thumbnail(situacao["pasta"])
-                elif dados["pasta"] == str(situacao["pasta"]):
-                    estudio.salvar_thumbnail(situacao["pasta"], dados["camadas"],
-                                             base64.b64decode(dados["jpg"].split(",", 1)[1]))
-            except Exception as e:
-                traceback.print_exc()
-                situacao["erro"] = str(e)
-            finally:
-                trava.release()
-            return self.responder(ver_estado())
         situacao["erro"] = ""
         if self.path == "/videos":
             try:
@@ -356,12 +360,14 @@ class Pagina(BaseHTTPRequestHandler):
         elif self.path == "/fechar":
             situacao.update(pasta=None, videos=[], raiz=None, projeto=None)
             trava.release()
-        elif self.path in ("/cortes", "/revisado", "/davinci") and situacao["pasta"]:
+        elif self.path in ("/cortes", "/revisado", "/davinci", "/gimp") and situacao["pasta"]:
             try:
                 if self.path == "/cortes":
                     cortes.alternar(situacao["pasta"], int(dados["id"]))
                 elif self.path == "/revisado":
                     cortes.revisar(situacao["pasta"], int(dados["id"]))
+                elif self.path == "/gimp":
+                    abrir_gimp(situacao["pasta"])
                 else:
                     abrir_davinci(situacao["pasta"])
             except Exception as e:

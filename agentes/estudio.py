@@ -55,9 +55,8 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     # leva a thumbnail e o texto já aprovados para a pasta nova
     imagem = estado["itens"].get("thumbnail")
     if imagem:
-        for arq in [*anterior.glob("base_*.jpg"), anterior / "thumbnail.jpg"]:
-            if arq.exists():
-                shutil.copy(arq, pasta / arq.name)
+        for arq in anterior.glob("thumbnail*.*"):
+            shutil.copy(arq, pasta / arq.name)
     for tipo in TEXTOS:
         if estado["itens"].get(tipo):
             gravar_texto(pasta, tipo, estado["itens"][tipo])
@@ -101,91 +100,28 @@ def gerar_texto(pasta, tipo, pedido=""):
     salvar(pasta, estado)
 
 
-def elementos():
-    return sorted(p.name for p in (AQUI / "estilo" / "elementos").glob("*.png"))
-
-
-def thumb_de(estado):
-    """A thumbnail em camadas; converte a do formato anterior."""
-    t = estado["itens"].get("thumbnail")
-    if t and "camadas" not in t:
-        if not t.get("base"):
-            return None
-        lista = camadas_iniciais((t.get("final") or {}).get("texto", ""))
-        t.update(camadas=lista, historico=[], versao=1, desenhada=False)
-    return t
-
-
-def camadas_iniciais(texto):
-    lista = [{"id": 1, "tipo": "fundo", "x": 640, "y": 360, "w": 1280, "giro": 0, "visivel": True}]
-    if "logo.png" in elementos():
-        lista.append({"id": 2, "tipo": "imagem", "arquivo": "logo.png", "x": 1170, "y": 110,
-                      "w": 160, "giro": 0, "visivel": True})
-    if texto:
-        lista.append({**camadas.TEXTO_NOVO, "id": 3, "texto": texto.upper(),
-                      "tam": max(60, min(130, int(1400 / len(texto))))})
-    return lista
-
-
-def mudar(item, lista):
-    """Guarda a versão anterior para o Desfazer."""
-    if item.get("camadas") and item["camadas"] != lista:
-        item["historico"] = (item.get("historico", []) + [item["camadas"]])[-30:]
-    item["camadas"] = lista
-
-
-def gerar_thumbnail(pasta, pedido=""):
-    """Sem pedido: thumbnail nova. Com pedido: muda as camadas da atual."""
+def gerar_thumbnail(pasta):
+    """Cada geração tem número próprio, para nunca apagar o que foi editado no GIMP."""
     cfg, estado = esteira.carregar_config(), carregar(pasta)
     estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
-    item = thumb_de(estado)
-    tem_base = item and (pasta / item["base"]).exists()
-    if not (pedido and tem_base):
-        momentos = esteira.momentos_para_thumbnail(estado["clipes"])
-        giro = estado.get("giro", 0) % max(1, len(momentos))
-        estado["giro"] = giro + 2
-        quadros = thumbnail.candidatos(cfg, momentos[giro:] + momentos[:giro], pasta)
-        if not quadros:
-            raise RuntimeError("Não consegui extrair quadros dos vídeos.")
-        antes = " ".join(c.get("texto", "") for c in item["camadas"]) if item else ""
-        proposto = camadas.plano_novo(cfg, estilo, quadros, resumo(estado), antes.strip())
-        q = proposto.get("quadro")
-        q = q if isinstance(q, int) and 0 <= q < len(quadros) else 0
-        item = item or {"versao": 0, "historico": []}
-        # cada fundo tem seu arquivo, para o Desfazer voltar também à imagem
-        base = f"base_{item['versao'] + 1}.jpg"
-        shutil.copy(quadros[q], pasta / base)
-        lista = camadas_iniciais(str(proposto.get("texto", ""))[:40])
-        lista[0]["arquivo"] = base
-        mudar(item, lista)
-        item.update(base=base, arquivo="thumbnail.jpg")
-        estado["itens"]["thumbnail"] = item
-    else:
-        imagem = pasta / item["arquivo"]
-        mudar(item, camadas.interpretar(
-            cfg, imagem if imagem.exists() else pasta / item["base"], item["camadas"],
-            elementos(), pedido))
-    item.update(versao=item["versao"] + 1, desenhada=False)
+    item = estado["itens"].get("thumbnail") or {}
+    momentos = esteira.momentos_para_thumbnail(estado["clipes"])
+    giro = estado.get("giro", 0) % max(1, len(momentos))
+    estado["giro"] = giro + 2
+    quadros = thumbnail.candidatos(cfg, momentos[giro:] + momentos[:giro], pasta)
+    if not quadros:
+        raise RuntimeError("Não consegui extrair quadros dos vídeos.")
+    plano = camadas.planejar(cfg, estilo, quadros, resumo(estado), item.get("texto", ""))
+    q = plano.get("quadro")
+    q = q if isinstance(q, int) and 0 <= q < len(quadros) else 0
+    numero = item.get("numero", 0) + 1
+    while (pasta / f"thumbnail_{numero}.jpg").exists():
+        numero += 1
+    nome = f"thumbnail_{numero}"
+    camadas.montar(cfg, estilo, plano, quadros[q], AQUI / "estilo", pasta, nome)
+    estado["itens"]["thumbnail"] = {"numero": numero, "arquivo": nome + ".jpg",
+                                    "texto": str(plano.get("texto", ""))}
     salvar(pasta, estado)
-
-
-def salvar_thumbnail(pasta, lista, jpg):
-    """A tela mandou as camadas editadas e o desenho pronto."""
-    estado = carregar(pasta)
-    item = thumb_de(estado)
-    mudar(item, lista)
-    item.update(arquivo="thumbnail.jpg", desenhada=True)
-    (pasta / "thumbnail.jpg").write_bytes(jpg)
-    salvar(pasta, estado)
-
-
-def desfazer_thumbnail(pasta):
-    estado = carregar(pasta)
-    item = thumb_de(estado)
-    if item and item.get("historico"):
-        item["camadas"] = item["historico"].pop()
-        item.update(versao=item["versao"] + 1, desenhada=False)
-        salvar(pasta, estado)
 
 
 def remover_pedido(pasta, tipo, indice):

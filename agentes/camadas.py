@@ -1,101 +1,93 @@
-"""Thumbnail em camadas. A IA só propõe mudanças; a tela desenha e salva o JPG."""
-import base64, copy, json, re
+"""Monta a thumbnail em camadas e grava um .ora (OpenRaster), que o GIMP abre."""
+import base64, json, re, shutil, struct, zipfile
 from pathlib import Path
-from .comum import perguntar_ia
+from xml.sax.saxutils import quoteattr
+from .comum import rodar, perguntar_ia
 
-FONTES = ["canal", "Impact", "Arial Black", "Segoe UI Black", "Bahnschrift", "Verdana",
-          "Trebuchet MS", "Georgia", "Comic Sans MS"]
-NUMEROS = {"x": (-640, 1920), "y": (-360, 1080), "w": (10, 3000), "tam": (10, 500),
-           "giro": (-180, 180), "espessura": (0, 60)}
-TEXTO_NOVO = {"tipo": "texto", "texto": "TEXTO", "fonte": "canal", "tam": 110, "cor": "#ffff00",
-              "borda": "#000000", "espessura": 10, "x": 640, "y": 600, "giro": 0, "visivel": True}
+L, A = 1920, 1080
 
 
-def limpar(mudancas, camada, elementos):
-    """Aceita só campos e valores conhecidos para o tipo da camada."""
-    ok = {}
-    campos = ["x", "y", "giro"] + (["tam", "espessura"] if camada["tipo"] == "texto" else ["w"])
-    for k in campos:
-        v = mudancas.get(k)
-        if isinstance(v, (int, float)) and not isinstance(v, bool):
-            ok[k] = max(NUMEROS[k][0], min(NUMEROS[k][1], v))
-    if isinstance(mudancas.get("visivel"), bool):
-        ok["visivel"] = mudancas["visivel"]
-    if camada["tipo"] == "texto":
-        if isinstance(mudancas.get("texto"), str):
-            ok["texto"] = mudancas["texto"][:80]
-        if mudancas.get("fonte") in FONTES:
-            ok["fonte"] = mudancas["fonte"]
-        for k in ("cor", "borda"):
-            if re.fullmatch(r"#[0-9a-fA-F]{6}", str(mudancas.get(k))):
-                ok[k] = mudancas[k]
-    return ok
-
-
-def novo_id(camadas):
-    return max((c["id"] for c in camadas), default=0) + 1
-
-
-def aplicar(camadas, ops, elementos):
-    """ops: editar, remover ou adicionar."""
-    final = copy.deepcopy(camadas)
-    for o in ops if isinstance(ops, list) else []:
-        if not isinstance(o, dict):
-            continue
-        alvo = next((c for c in final if c["id"] == o.get("id")), None)
-        if o.get("op") == "editar" and alvo:
-            alvo.update(limpar(o, alvo, elementos))
-        elif o.get("op") == "remover" and alvo and alvo["tipo"] != "fundo":
-            final.remove(alvo)
-        elif o.get("op") == "adicionar" and o.get("tipo") == "texto":
-            c = {**TEXTO_NOVO, "id": novo_id(final)}
-            c.update(limpar(o, c, elementos))
-            final.append(c)
-        elif o.get("op") == "adicionar" and o.get("arquivo") in elementos:
-            c = {"id": novo_id(final), "tipo": "imagem", "arquivo": o["arquivo"], "x": 640,
-                 "y": 360, "w": 300, "giro": 0, "visivel": True}
-            c.update(limpar(o, c, elementos))
-            final.append(c)
-    return final
-
-
-def perguntar_json(cfg, sistema, texto, imagens):
+def planejar(cfg, estilo, quadros, assunto, anterior):
+    """A IA escolhe o quadro, o texto e onde ele fica."""
+    sistema = ("Você é designer de thumbnails. Escolha o quadro mais nítido e expressivo.\n"
+               f"Regras: {estilo['regras']}\nLayouts: {', '.join(estilo['layouts'])}\n"
+               'Responda só com JSON: {"quadro": 0, "texto": "...", "layout": "..."}')
+    texto = f"VÍDEO:\n{assunto[:2000]}"
+    if anterior:
+        texto += f"\nFaça diferente de: {anterior}"
     conteudo = [{"type": "text", "text": texto}]
-    for n, q in enumerate(imagens):
-        conteudo += [{"type": "text", "text": f"Imagem {n}:"}, {"type": "image_url", "image_url": {
+    for n, q in enumerate(quadros):
+        conteudo += [{"type": "text", "text": f"Quadro {n}:"}, {"type": "image_url", "image_url": {
             "url": "data:image/jpeg;base64," + base64.b64encode(q.read_bytes()).decode()}}]
     resposta = perguntar_ia(cfg, sistema, conteudo)
     try:
         return json.loads(re.search(r"\{.*\}", resposta, re.S).group(0))
     except (AttributeError, json.JSONDecodeError):
-        raise RuntimeError("O modelo não entendeu. Reescreva o pedido ou edite os "
-                           "elementos.") from None
+        raise RuntimeError("O modelo não respondeu no formato esperado. Tente de novo.") from None
 
 
-def plano_novo(cfg, estilo, quadros, assunto, anterior):
-    sistema = ("Você é designer de thumbnails. Escolha o quadro mais nítido e expressivo.\n"
-               f"Regras: {estilo['regras']}\n"
-               'Responda só com JSON: {"quadro": 0, "texto": "..."}')
-    texto = f"VÍDEO:\n{assunto[:2000]}"
-    if anterior:
-        texto += f"\nFaça diferente de: {anterior}"
-    return perguntar_json(cfg, sistema, texto, quadros)
+def tamanho_png(arq):
+    return struct.unpack(">II", arq.read_bytes()[16:24])
 
 
-def interpretar(cfg, imagem, camadas, elementos, pedido):
-    """Transforma um pedido escrito em mudanças nas camadas."""
-    sistema = (
-        "Você edita uma thumbnail de 1280x720 feita de camadas (a última fica por cima). "
-        "x e y são o centro da camada em pixels; w é a largura de uma imagem; tam é o tamanho "
-        "da letra; cores em #rrggbb.\n"
-        f"Fontes: {', '.join(FONTES)}\nImagens que podem ser adicionadas: "
-        f"{', '.join(elementos) or 'nenhuma'}\n"
-        'Responda só com JSON: {"ops": [{"op": "editar", "id": 1, "x": 640}, '
-        '{"op": "remover", "id": 2}, {"op": "adicionar", "tipo": "texto", "texto": "..."}, '
-        '{"op": "adicionar", "tipo": "imagem", "arquivo": "..."}]}')
-    r = perguntar_json(cfg, sistema, f"CAMADAS: {json.dumps(camadas, ensure_ascii=False)}\n"
-                                     f"PEDIDO: {pedido}", [imagem])
-    final = aplicar(camadas, r.get("ops"), elementos)
-    if final == camadas:
-        raise RuntimeError("Esse pedido não mudou nada. Reescreva ou edite os elementos.")
-    return final
+def montar(cfg, estilo, plano, quadro, pasta_estilo, pasta, nome):
+    """Grava <nome>.ora (camadas) e <nome>.jpg (como ficou) dentro de pasta."""
+    trabalho = pasta / f"{nome}_camadas"
+    trabalho.mkdir(exist_ok=True)
+    ff = [cfg["ffmpeg"], "-y"]
+    fundo = trabalho / "fundo.png"
+    rodar(ff + ["-i", quadro, "-vf", f"scale={L}:{A}:force_original_aspect_ratio=increase,"
+                f"crop={L}:{A},eq=contrast={estilo['contraste']}:saturation={estilo['saturacao']}",
+                "-frames:v", "1", fundo])
+    lista = [("Fundo", fundo, 0, 0)]  # de baixo para cima
+
+    logo = pasta_estilo / "elementos" / "logo.png"
+    if logo.exists():
+        arq = trabalho / "logo.png"
+        rodar(ff + ["-i", logo, "-vf", "scale=240:240:force_original_aspect_ratio=decrease,"
+                    "format=rgba", "-frames:v", "1", arq])
+        lista.append(("Logo", arq, L - tamanho_png(arq)[0] - 45, 45))
+
+    texto = str(plano.get("texto", "")).strip().upper()[:40]
+    fonte = Path(cfg.get("fonte_thumb", ""))
+    if texto and fonte.is_file():
+        # nomes relativos evitam ter de escapar caminhos do Windows no filtro
+        shutil.copy(fonte, trabalho / "fonte.ttf")
+        (trabalho / "texto.txt").write_text(texto, encoding="utf-8")
+        layout = estilo["layouts"].get(plano.get("layout")) or next(iter(estilo["layouts"].values()))
+        rodar(ff + ["-f", "lavfi", "-i", f"color=c=black@0.0:s={L}x{A},format=rgba", "-vf",
+                    "drawtext=fontfile=fonte.ttf:textfile=texto.txt:expansion=none:"
+                    f"fontsize={min(195, int(2100 / len(texto)))}:fontcolor={estilo['cor_texto']}:"
+                    f"borderw={round(estilo['espessura_borda'] * 1.5)}:"
+                    f"bordercolor={estilo['cor_borda']}:x={layout['x']}:y={layout['y']}",
+                    "-frames:v", "1", "texto.png"], cwd=trabalho)
+        lista.append((f"Texto - {texto}", trabalho / "texto.png", 0, 0))
+
+    junto = trabalho / "junto.png"
+    cmd, atual, filtros = ff[:], "[0:v]", []
+    for n, (_, arq, x, y) in enumerate(lista):
+        cmd += ["-i", arq]
+        if n:
+            filtros.append(f"{atual}[{n}:v]overlay={x}:{y}[v{n}]")
+            atual = f"[v{n}]"
+    if filtros:
+        cmd += ["-filter_complex", ";".join(filtros), "-map", atual]
+    rodar(cmd + ["-frames:v", "1", junto])
+    rodar(ff + ["-i", junto, "-q:v", "2", pasta / f"{nome}.jpg"])
+    escrever_ora(pasta / f"{nome}.ora", lista, junto, cfg)
+
+
+def escrever_ora(destino, lista, junto, cfg):
+    mini = junto.with_name("mini.png")
+    rodar([cfg["ffmpeg"], "-y", "-i", junto, "-vf", "scale=256:144", "-frames:v", "1", mini])
+    camadas = "".join(
+        f'<layer name={quoteattr(nome)} src="data/{n}.png" x="{x}" y="{y}" opacity="1.0" '
+        'visibility="visible"/>' for n, (nome, _, x, y) in reversed(list(enumerate(lista))))
+    with zipfile.ZipFile(destino, "w") as z:
+        z.writestr("mimetype", "image/openraster")  # precisa ser o primeiro e sem compressão
+        z.writestr("stack.xml", '<?xml version="1.0" encoding="UTF-8"?>'
+                   f'<image version="0.0.3" w="{L}" h="{A}"><stack>{camadas}</stack></image>')
+        for n, (_, arq, _, _) in enumerate(lista):
+            z.write(arq, f"data/{n}.png")
+        z.write(junto, "mergedimage.png")
+        z.write(mini, "Thumbnails/thumbnail.png")

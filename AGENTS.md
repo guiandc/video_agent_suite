@@ -54,7 +54,10 @@ Entrada: pasta com vídeos. Saída: linha do tempo FCPXML para o DaVinci Resolve
   `sessao.py`). Não testado no Windows.
 
 - Thumbnail em camadas (`agentes/camadas.py`, `editor.js`): o navegador desenha e salva o JPG;
-  substitui `capa.py`. Ignorados em cartões. Prévia do vídeo inteiro removida. Não testado no Windows.
+  substituía `capa.py`. Ignorados em cartões. Prévia do vídeo inteiro removida. Não testado no Windows.
+
+- Editor de thumbnail e `editor.js` removidos: `agentes/camadas.py` grava `thumbnail_N.ora` em camadas
+  para o botão "Abrir no GIMP". Não testado no GIMP nem no Windows.
 
 ## Ideias futuras
 Ver `IDEIAS.md`. Não implementar sem pedido.
@@ -76,3 +79,4 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
 - 24/12/2026: o dono não gostou dos controles prontos (seta etc.); quer lista de elementos em camadas,
   editáveis com o mouse.
 - 24/12/2026: sem prévia do vídeo inteiro na tela (processamento demais); revisar no DaVinci.
+- 24/12/2026: thumbnail é finalizada no GIMP (como o vídeo no DaVinci); a interface só gera e refaz.
