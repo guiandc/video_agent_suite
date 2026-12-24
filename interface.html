@@ -138,7 +138,7 @@ function mostrar(e){
  processar.textContent=e.pasta&&!e.incompleta?"Reprocessar":`Processar ${n} ${plural}`;
  lista.textContent=`${n} de ${e.arquivos.length} vídeo(s) selecionado(s). Verde: já processado. Azul: novo. Apagado: fora.`;
  saida.textContent=(e.projeto?"Projeto: "+e.projeto:"")
-  +(e.incompleta&&e.pasta?" · a seleção mudou ou o processamento não terminou: processe de novo":"");
+  +(e.incompleta&&e.pasta?(e.projeto?" · ":"")+"A seleção mudou ou o processamento não terminou: processe de novo.":"");
  nome_pasta.textContent=e.raiz.split(/[\\/]/).pop();abrir_pasta.disabled=false;abrir_pasta.title=e.raiz;
  parte("grade",[e.raiz,e.arquivos,!!e.ocupado],()=>{grade.replaceChildren();for(const v of e.arquivos)grade.append(cartaoArquivo(v,!!e.ocupado))});
  abaVideo(e);
