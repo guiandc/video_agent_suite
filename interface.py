@@ -33,7 +33,8 @@ def executar(dados):
         for item in (list(nomes) if acao == "tudo" else [acao] if acao in nomes else []):
             situacao["ocupado"] = f"Gerando {nomes[item]}..."
             if item == "thumbnail":
-                estudio.gerar_thumbnail(situacao["pasta"], "" if acao == "tudo" else pedido)
+                estudio.gerar_thumbnail(situacao["pasta"], "" if acao == "tudo" else pedido,
+                                        dados.get("manual"))
             else:
                 estudio.gerar_texto(situacao["pasta"], item, "" if acao == "tudo" else pedido)
     except Exception as e:
@@ -44,14 +45,23 @@ def executar(dados):
         trava.release()
 
 
+def layouts():
+    try:
+        return list(json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))["layouts"])
+    except OSError:
+        return []
+
+
 def ver_estado():
     pasta = situacao["pasta"]
     estado = (estudio.carregar(pasta) if pasta else None) or {}
     roteiro = pasta / "roteiro.md" if pasta else None
+    relatorio = pasta / "relatorio.md" if pasta else None
     return {"ocupado": situacao["ocupado"], "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
-            "pasta": str(pasta or ""), "itens": estado.get("itens", {}),
+            "layouts": layouts(), "pasta": str(pasta or ""), "itens": estado.get("itens", {}),
             "pedidos": estado.get("pedidos", {}),
-            "roteiro": roteiro.read_text(encoding="utf-8") if roteiro and roteiro.exists() else ""}
+            "roteiro": roteiro.read_text(encoding="utf-8") if roteiro and roteiro.exists() else "",
+            "relatorio": relatorio.read_text(encoding="utf-8") if relatorio and relatorio.exists() else ""}
 
 
 class Pagina(BaseHTTPRequestHandler):
@@ -95,6 +105,13 @@ class Pagina(BaseHTTPRequestHandler):
                     situacao["pasta"] = estudio.ultimo_projeto(videos)
                     situacao["videos"] = videos
             except RuntimeError as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/remover" and situacao["pasta"]:
+            try:
+                estudio.remover_pedido(situacao["pasta"], dados["tipo"], int(dados["indice"]))
+            except Exception as e:
                 situacao["erro"] = str(e)
             finally:
                 trava.release()

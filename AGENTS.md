@@ -12,6 +12,7 @@ Entrada: pasta com vídeos. Saída: linha do tempo FCPXML para o DaVinci Resolve
 - `esteira.py`: orquestrador (`editar.bat` recebe a pasta arrastada).
 - `agentes/`: organizador, transcritor (whisper.cpp com Vulkan), observador (modelo com visão),
   cortador, fala (takes e hesitações), roteirista, redator, thumbnail, musica, resolve, comum.
+- Thumbnail da interface em `agentes/capa.py`: plano + controles manuais; pedidos são removíveis.
 - LM Studio com Qwen3-VL 8B Instruct, API compatível com OpenAI, contexto 16384.
 
 ## Regras definidas pelo dono
@@ -39,6 +40,9 @@ Entrada: pasta com vídeos. Saída: linha do tempo FCPXML para o DaVinci Resolve
   `models\download-ggml-model.cmd large-v3-turbo`, carregar o modelo no LM Studio).
 - Pendente, se o dono ainda quiser: padronizar as mensagens dos commits antigos (exige force push).
 
+- Interface refeita com menu lateral (uma tela por item e chat de pedidos embaixo). Cliques testados
+  em Chromium com geração simulada; ainda não testada no Windows.
+
 ## Ideias futuras
 Ver `IDEIAS.md`. Não implementar sem pedido.
 
@@ -48,3 +52,5 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
 - 23/12/2026: saída em `<pasta>/edicao/`; os vídeos vão para `<pasta>/processados/` após o vídeo
   ser gerado. Pedidos de ajuste valem só para aquele projeto. Entregue em `interface-v4.zip`.
 - 23/12/2026: o dono seleciona arquivos, nunca pastas (medo de processar demais). Cada grupo é um projeto.
+- 23/12/2026: o dono não quer tudo numa página só. Interface com menu lateral, prévia, ícone de
+  recarregar e chat por item. O chat do Roteiro vale para o vídeo (ele é montado de novo).

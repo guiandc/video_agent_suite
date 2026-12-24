@@ -1,8 +1,8 @@
 """Gera um item por vez para a interface e guarda os pedidos de ajuste."""
-import base64, json, re, shutil
+import json, shutil
 from pathlib import Path
 import esteira
-from . import redator, thumbnail
+from . import capa, thumbnail
 from .comum import perguntar_ia
 
 AQUI = esteira.AQUI
@@ -49,8 +49,11 @@ def gerar_video(videos, pedido="", com_musica=True):
                         for c in clipes]
     # leva a thumbnail e o texto já aprovados para a pasta nova
     imagem = estado["itens"].get("thumbnail")
-    if imagem and (anterior / imagem["arquivo"]).exists():
-        shutil.copy(anterior / imagem["arquivo"], pasta / imagem["arquivo"])
+    for chave in ("arquivo", "base"):
+        if imagem and imagem.get(chave) and (anterior / imagem[chave]).exists():
+            shutil.copy(anterior / imagem[chave], pasta / imagem[chave])
+    if imagem and (anterior / "fonte.ttf").exists():
+        shutil.copy(anterior / "fonte.ttf", pasta / "fonte.ttf")
     for tipo in TEXTOS:
         if estado["itens"].get(tipo):
             gravar_texto(pasta, tipo, estado["itens"][tipo])
@@ -85,61 +88,82 @@ def gerar_texto(pasta, tipo, pedido=""):
     usuario = "VÍDEO:\n" + resumo(estado)
     if anterior:
         usuario += "\n\nVERSÃO ANTERIOR:\n" + anterior
-        usuario += "\n\nAjuste só o que foi pedido." if pedido else "\n\nEscreva uma versão diferente."
+        usuario += "\n\nAjuste só o que foi pedido." if pedido else \
+            "\n\nEscreva outra, sem imitar o estilo da anterior. Valem só os pedidos atuais."
     texto = perguntar_ia(cfg, TEXTOS[tipo], usuario).strip().strip('"')
     estado["itens"][tipo] = texto
     gravar_texto(pasta, tipo, texto)
     salvar(pasta, estado)
 
 
-def gerar_thumbnail(pasta, pedido=""):
-    cfg, estado = esteira.carregar_config(), carregar(pasta)
-    if pedido:
-        estado["pedidos"].setdefault("thumbnail", []).append(pedido)
-    estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
-    fonte = Path(cfg["fonte_thumb"])
-    if fonte.exists():
-        shutil.copy(fonte, pasta / "fonte.ttf")
-    anterior = estado["itens"].get("thumbnail")
-    momentos = esteira.momentos_para_thumbnail(estado["clipes"])
-    if not pedido:  # "gerar outra" olha quadros diferentes
-        giro = estado.get("giro", 0) % max(1, len(momentos))
-        momentos = momentos[giro:] + momentos[:giro]
-        estado["giro"] = giro + 2
-        estado["momentos"] = momentos[:6]
-    quadros = thumbnail.candidatos(cfg, estado.get("momentos") or momentos, pasta)
-    if not quadros:
-        raise RuntimeError("Não consegui extrair quadros dos vídeos.")
+def pedidos_thumb(estado):
+    # pedidos da versão antiga eram só texto e não têm como ser reaplicados
+    return [p for p in estado["pedidos"].get("thumbnail", []) if isinstance(p, dict)]
 
-    nomes = [e["arquivo"] for e in estilo["elementos"]]
-    sistema = (
-        "Você é designer de thumbnails do YouTube. Monte UMA thumbnail.\n"
-        f"Regras: {estilo['regras']}\nLayouts: {', '.join(estilo['layouts'])}\n"
-        f"Elementos: {', '.join(nomes)}\n"
-        "Em 'elementos' liste os que devem aparecer. Em 'sem', os que o dono mandou remover.\n"
-        'Responda só com JSON: {"quadro": 0, "texto": "...", "layout": "...", '
-        '"elementos": [], "sem": []}')
-    cfg["pedido"] = "\n".join(estado["pedidos"].get("thumbnail", []))
-    conteudo = [{"type": "text", "text": "VÍDEO:\n" + resumo(estado)[:2000]}]
-    if anterior:
-        instrucao = "Devolva o mesmo plano mudando só o que foi pedido." if pedido \
-            else "Faça uma thumbnail diferente desta."
-        conteudo.append({"type": "text",
-                         "text": f"PLANO ATUAL: {json.dumps(anterior['plano'])}\n{instrucao}"})
-    for n, q in enumerate(quadros):
-        conteudo += [{"type": "text", "text": f"Quadro {n}:"}, {"type": "image_url", "image_url": {
-            "url": "data:image/jpeg;base64," + base64.b64encode(q.read_bytes()).decode()}}]
-    resposta = perguntar_ia(cfg, sistema, conteudo)
-    try:
-        plano = json.loads(re.search(r"\{.*\}", resposta, re.S).group(0))
-    except (AttributeError, json.JSONDecodeError):
-        raise RuntimeError("O modelo não devolveu um plano válido. Tente de novo.") from None
-    q = plano.get("quadro")
-    q = q if isinstance(q, int) and 0 <= q < len(quadros) else 0
-    fora = plano.get("sem") or []
-    usado = {**estilo, "elementos": [e for e in estilo["elementos"] if e["arquivo"] not in fora]}
+
+def redesenhar(pasta, estado):
+    cfg = esteira.carregar_config()
+    estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
+    item = estado["itens"]["thumbnail"]
+    pedidos = pedidos_thumb(estado)
+    plano = capa.juntar(item["plano"], [p["delta"] for p in pedidos])
     numero = estado.get("versao", 0) + 1
-    thumbnail.desenhar(cfg, usado, quadros[q], plano, AQUI / "estilo", pasta, numero)
+    nome = f"thumbnail_{numero}.jpg"
+    capa.desenhar(cfg, estilo, plano, pasta / item["base"], AQUI / "estilo", pasta, nome)
     estado["versao"] = numero
-    estado["itens"]["thumbnail"] = {"arquivo": f"thumbnail_{numero}.jpg", "plano": plano}
+    estado["pedidos"]["thumbnail"] = pedidos
+    item.update(arquivo=nome, final=plano)
     salvar(pasta, estado)
+
+
+def gerar_thumbnail(pasta, pedido="", manual=None):
+    """Sem pedido: thumbnail nova. Com pedido ou controle manual: muda a atual."""
+    cfg, estado = esteira.carregar_config(), carregar(pasta)
+    estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
+    if Path(cfg["fonte_thumb"]).exists():
+        shutil.copy(cfg["fonte_thumb"], pasta / "fonte.ttf")
+    item = estado["itens"].get("thumbnail")
+    tem_base = item and item.get("base") and (pasta / item["base"]).exists()
+    if not tem_base or not (pedido or manual):
+        momentos = esteira.momentos_para_thumbnail(estado["clipes"])
+        giro = estado.get("giro", 0) % max(1, len(momentos))
+        estado["giro"] = giro + 2
+        quadros = thumbnail.candidatos(cfg, momentos[giro:] + momentos[:giro], pasta)
+        if not quadros:
+            raise RuntimeError("Não consegui extrair quadros dos vídeos.")
+        proposto = capa.plano_novo(cfg, estilo, quadros, resumo(estado), item and item.get("final"))
+        q = proposto.get("quadro")
+        q = q if isinstance(q, int) and 0 <= q < len(quadros) else 0
+        base = f"base_{estado.get('versao', 0) + 1}.jpg"
+        shutil.copy(quadros[q], pasta / base)
+        logo = (AQUI / "estilo" / "elementos" / "logo.png").exists()
+        plano = capa.juntar({"texto": "", "layout": next(iter(estilo["layouts"])),
+                             "logo": {"mostrar": logo, "posicao": "superior_direito",
+                                      "tamanho": "pequeno"},
+                             "seta": {"mostrar": False, "alvo": [500, 500]}},
+                            [capa.validar(proposto, estilo)])
+        item = estado["itens"]["thumbnail"] = {"base": base, "plano": plano}
+        estado["itens"]["thumbnail"]["final"] = plano
+    if pedido or manual:
+        atual = capa.juntar(item["plano"], [p["delta"] for p in pedidos_thumb(estado)])
+        if manual:
+            delta = capa.validar(manual, estilo)
+            delta = {k: v for k, v in delta.items()
+                     if capa.juntar(atual, [{k: v}]) != atual}
+            if not delta:
+                raise RuntimeError("Nada mudou nos controles.")
+            pedido = "manual: " + json.dumps(delta, ensure_ascii=False)
+        else:
+            delta = capa.interpretar(cfg, estilo, pasta / item["base"], atual, pedido)
+        estado["pedidos"]["thumbnail"] = pedidos_thumb(estado) + [{"texto": pedido, "delta": delta}]
+    redesenhar(pasta, estado)
+
+
+def remover_pedido(pasta, tipo, indice):
+    estado = carregar(pasta)
+    lista = estado["pedidos"].get(tipo, [])
+    if 0 <= indice < len(lista):
+        lista.pop(indice)
+    salvar(pasta, estado)
+    if tipo == "thumbnail" and estado["itens"].get("thumbnail", {}).get("base"):
+        redesenhar(pasta, estado)  # desfaz o efeito na hora, sem IA
