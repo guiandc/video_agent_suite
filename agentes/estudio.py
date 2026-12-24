@@ -1,8 +1,8 @@
 """Gera um item por vez para a interface e guarda os pedidos de ajuste."""
-import json, shutil
+import time, json, shutil
 from pathlib import Path
 import esteira
-from . import camadas, cortes, thumbnail
+from . import camadas, cortes, thumbnail, versoes
 from .comum import perguntar_ia
 
 AQUI = esteira.AQUI
@@ -27,14 +27,15 @@ def salvar(pasta, estado):
 
 def ultimo_projeto(videos):
     """O projeto é o grupo de vídeos: a última edição feita com exatamente os mesmos."""
-    for pasta in sorted((esteira.raiz(videos) / "edicao").glob("*"), reverse=True):
+    for pasta in versoes.pastas(esteira.raiz(videos)):
         estado = carregar(pasta)
         if estado and set(estado.get("videos", [])) == set(videos):
             return pasta
     return None
 
 
-def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=None, alvo_seg=None):
+def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=None, alvo_seg=None,
+                tipo="full", projeto=""):
     cfg = esteira.carregar_config()
     if progresso:
         cfg["progresso"] = progresso
@@ -46,7 +47,7 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     estado = carregar(anterior) if anterior else {"pedidos": {}, "itens": {}}
     if pedido:
         estado["pedidos"].setdefault("video", []).append(pedido)
-    pasta = esteira.nova_saida(origem)
+    pasta = esteira.nova_saida(origem, tipo)
     cfg["pedido"] = "\n".join(estado["pedidos"].get("video", []))
     clipes = esteira.montar_video(cfg, videos, pasta, com_musica)
     estado["clipes"] = [{k: c[k] for k in ("video", "ini", "fim", "fala", "visao", "destaques")}
@@ -61,7 +62,10 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     for tipo in TEXTOS:
         if estado["itens"].get(tipo):
             gravar_texto(pasta, tipo, estado["itens"][tipo])
-    estado["videos"] = videos
+    for velho in ("tempos", "tempos_erro"):
+        estado.pop(velho, None)
+    estado.update(videos=videos, projeto=projeto, criado=time.time(),
+                  duracao=sum(c["fim"] - c["ini"] for c in clipes))
     salvar(pasta, estado)
     return pasta
 

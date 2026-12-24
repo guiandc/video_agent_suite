@@ -35,7 +35,7 @@ def gravar(raiz, videos, edicao=None, arq=None):
              "edicao": relativo(edicao, raiz) if edicao else None}
     if arq.exists():  # mantém o que já foi revisado
         antes = json.loads(arq.read_text(encoding="utf-8"))
-        dados.update({k: antes[k] for k in ("revisados", "alvo") if k in antes})
+        dados.update({k: antes[k] for k in ("revisados", "alvo", "tipo") if k in antes})
     parcial = arq.with_suffix(".parcial")
     parcial.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
     os.replace(parcial, arq)  # uma queda no meio não corrompe o projeto
@@ -81,9 +81,15 @@ def alvo(arq):
     return json.loads(arq.read_text(encoding="utf-8")).get("alvo") if arq and arq.exists() else None
 
 
-def escolher_alvo(arq, minutos):
+def tipo(arq):
+    """Tipo do tempo escolhido: vira o prefixo da versão."""
+    return (json.loads(arq.read_text(encoding="utf-8")).get("tipo") if arq and arq.exists()
+            else None) or "full"
+
+
+def escolher_alvo(arq, minutos, tipo="full"):
     dados = json.loads(arq.read_text(encoding="utf-8"))
-    dados["alvo"] = minutos
+    dados.update(alvo=minutos, tipo=tipo if minutos else "full")
     arq.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
 
 

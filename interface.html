@@ -52,6 +52,10 @@ nav #abrir_pasta:hover{border-color:#4f7cff;background:#222734}
 #abrir_pasta i{font-style:normal;color:#777}
 .versao{color:#666;font-size:11px}nav .versao{order:2;text-align:center}
 #versao_inicio{position:fixed;left:0;right:0;bottom:10px}
+#versoes{margin:0 0 10px;padding:0;background:none;position:relative}#versoes summary{border:1px solid #333a48;border-radius:8px;padding:7px 10px;font-size:13px;font-weight:normal}
+#versoes div{position:absolute;z-index:5;left:0;width:230px;max-height:50vh;overflow:auto;background:#222734;border:1px solid #333a48;border-radius:8px;margin-top:4px;padding:4px}
+nav #versoes button{width:100%;flex-direction:column;align-items:flex-start;gap:2px;font-size:13px;padding:7px 9px;color:#ddd}
+nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes em{font-style:normal;font-weight:normal;font-size:10px;background:#4ccb7a;color:#10231a;border-radius:5px;padding:1px 6px}
 #janela{position:fixed;inset:0;background:#000c;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px}
 #janela video{width:min(900px,92vw);max-height:80vh}
 #status{color:#ffd24d;padding:0 24px}#erro{color:#ff7b7b;padding:0 24px;white-space:pre-wrap}small{color:#999}
@@ -64,6 +68,7 @@ nav #abrir_pasta:hover{border-color:#4f7cff;background:#222734}
 </div>
 <div id="app" hidden>
 <nav id="menu"><button id="marca" title="Voltar à página inicial">Video Agent Suite</button>
+ <details id="versoes" hidden><summary title="Versões deste projeto"></summary><div></div></details>
  <button id="abrir_pasta" title="Abrir a pasta no explorador">
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"/></svg>
   <span><small>Pasta do projeto</small><b id="nome_pasta"></b></span><i>↗</i></button>
@@ -130,7 +135,7 @@ function mostrar(e){
  if(e.erro){erro.textContent=e.erro;
   if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
  // só redesenha quando algo muda, para não atrapalhar quem está digitando
- const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.arquivos,e.raiz,e.tempo,e.ocupado]);
+ const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.arquivos,e.raiz,e.tempo,e.versoes,e.ocupado]);
  if(chave==desenhado)return;desenhado=chave;
  titulo_tela.textContent=t.nome;
  menu.querySelectorAll("[data-tela]").forEach(b=>{b.classList.toggle("ativo",b.dataset.tela==tela);const s=e.etapas[b.dataset.tela];
@@ -147,6 +152,7 @@ function mostrar(e){
  nome_pasta.textContent=e.raiz.split(/[\\/]/).pop();abrir_pasta.disabled=false;abrir_pasta.title=e.raiz;
  parte("grade",[e.raiz,e.arquivos,!!e.ocupado],()=>{grade.replaceChildren();for(const v of e.arquivos)grade.append(cartaoArquivo(v,!!e.ocupado))});
  abaVideo(e);
+ parte("versoes",[e.raiz,e.versoes,!!e.ocupado],()=>desenharVersoes(e));
  parte("tempo",[e.raiz,e.tempo,e.pasta,!!e.ocupado],()=>desenharTempo(e));
 
  previa.replaceChildren();const thumb=e.itens.thumbnail;
@@ -199,21 +205,31 @@ function cartaoArquivo(v,ocupado){
  if(v.processado){const s=texto("span","✓ Processado");s.className="selo";d.append(s)}
  return d}
 const minutos=m=>{const s=Math.round(m*60);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+function desenharVersoes(e){
+ const l=e.versoes,resumo=versoes.querySelector("summary"),caixa=versoes.querySelector("div");
+ versoes.hidden=!l.length;caixa.replaceChildren();if(!l.length)return;
+ resumo.textContent=(l.find(v=>v.atual)||l[0]).nome;
+ l.forEach((v,n)=>{const d=new Date(v.criado*1000),dois=x=>String(x).padStart(2,"0");
+  const b=botao("",async()=>{versoes.open=false;await enviar("/versao",{nome:v.nome})}),nome=texto("b",v.nome);
+  if(!n){const s=texto("em","newest");nome.append(" ",s)}
+  b.append(nome,texto("small",`${dois(d.getDate())}/${dois(d.getMonth()+1)} ${dois(d.getHours())}:${dois(d.getMinutes())} · ${minutos(v.duracao/60)}`));
+  b.className=v.atual?"atual":"";b.disabled=!!e.ocupado;caixa.append(b)})}
 function desenharTempo(e){
- const t=e.tempo,nomes={recomendado:"Recomendado",curto:"Curto",medio:"Médio",longo:"Longo"};
+ const t=e.tempo,nomes={recomendado:"Recomendado",curto:"Curto",medio:"Médio",longo:"Longo"},tipos={recomendado:"rec",curto:"short",medio:"mid",longo:"long"};
  t_tempo.textContent="Duração do vídeo · "+(t.alvo?`alvo de ${minutos(t.alvo)}`:"automática");tempo_video.replaceChildren();
- tempo_video.append(texto("p",`Material selecionado: ${minutos(t.total/60)}`+(t.atual?` · vídeo atual: ${minutos(t.atual/60)}`:"")+". O alvo é aproximado: só saem frases inteiras."));
+ tempo_video.append(texto("p",`Gravado: ${minutos(t.total/60)}`+(t.atual?` · vídeo atual: ${minutos(t.atual/60)}`:"")+". O alvo é aproximado: só saem frases inteiras."));
  const linha=document.createElement("div");linha.className="chips";
- const chip=(rotulo,valor,marcado,dica)=>{const b=botao(rotulo,()=>enviar("/alvo",{minutos:valor}));b.className="chip"+(marcado?" marcado":"");b.title=dica||"";b.disabled=!!e.ocupado;linha.append(b)};
- chip("Automático",null,!t.alvo,"O editor decide, sem alvo");
- for(const [k,o] of Object.entries(t.opcoes))chip(`${nomes[k]} · ${minutos(o.minutos)}`,o.minutos,t.alvo===o.minutos,o.motivo);
+ const chip=(rotulo,valor,tipo,dica)=>{const b=botao(rotulo,()=>enviar("/alvo",{minutos:valor,tipo}));b.className="chip"+((t.alvo?t.tipo:"full")==tipo?" marcado":"");b.title=dica||"";b.disabled=!!e.ocupado;linha.append(b)};
+ chip("Automático",null,"full","O editor decide, sem alvo");
+ for(const [k,o] of Object.entries(t.opcoes))chip(`${nomes[k]} · ${minutos(o.minutos)}`,o.minutos,tipos[k],o.motivo);
  tempo_video.append(linha);
  const rec=t.opcoes.recomendado;if(rec&&rec.motivo)tempo_video.append(texto("small","Recomendado: "+rec.motivo));
- const p=document.createElement("p"),i=document.createElement("input");i.type="number";i.min=.5;i.step=.5;i.placeholder="min";i.style.width="80px";i.className="campo";
- const usar=botao("Usar",()=>i.value&&enviar("/alvo",{minutos:Number(i.value)}));usar.className="chip";p.append("Outro (minutos): ",i," ",usar);tempo_video.append(p);
- const acoes=document.createElement("p");
- if(e.pasta){const s=botao("Pedir sugestão à IA",()=>enviar("/sugerir",{}));s.className="chip";s.disabled=!!e.ocupado;acoes.append(s," ")}
- const r=botao(e.pasta?"Reprocessar":"Processar",()=>pedir("tudo",""));r.disabled=!!e.ocupado;acoes.append(r);tempo_video.append(acoes)}
+ if(e.etapas.video=="rodando"&&e.ocupado.startsWith("Calculando")){const p=texto("p"," Calculando a duração recomendada..."),i=document.createElement("span");i.className="icone rodando";i.style.display="inline-block";p.prepend(i);tempo_video.append(p)}
+ else if(e.pasta&&!t.sugerido){const p=texto("p",t.erro?"Não foi possível sugerir um tempo: "+t.erro+" ":"Esta versão não tem sugestão de tempo. "),b=botao("⟳",()=>pedir("tempo",""));
+  if(t.erro)p.style.color="#ff7b7b";b.className="chip";b.title="Tentar de novo";b.disabled=!!e.ocupado;p.append(b);tempo_video.append(p)}
+ if(t.total/60>=4){const p=document.createElement("p"),i=document.createElement("input");i.type="number";i.min=.5;i.step=.5;i.placeholder="min";i.style.width="80px";i.className="campo";
+  const usar=botao("Usar",()=>i.value&&enviar("/alvo",{minutos:Number(i.value),tipo:"custom"}));usar.className="chip";p.append("Outro (minutos): ",i," ",usar);tempo_video.append(p)}
+ const acoes=document.createElement("p"),r=botao(e.pasta?"Reprocessar":"Processar",()=>pedir("tudo",""));r.disabled=!!e.ocupado;acoes.append(r);tempo_video.append(acoes)}
 function cartaoIgnorado(v,mostrarTudo){
  const d=document.createElement("div"),info=document.createElement("div"),botoes=document.createElement("div"),q="?n="+encodeURIComponent(v.nome);
  d.className="corte"+(v.revisado?" revisado":"");

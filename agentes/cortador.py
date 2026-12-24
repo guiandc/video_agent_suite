@@ -110,6 +110,7 @@ def decidir(cfg, gravacoes):
     contexto = ""
     if len(blocos) > 1:  # vlog longo: cada bloco leva o resumo do vlog inteiro
         resumos = [perguntar_ia(cfg, RESUMO, escrever_bloco(b)) for b in blocos]
+        cfg["resumos"] = resumos  # reaproveitado na sugestão de duração
         contexto = "RESUMO DO VLOG INTEIRO (só para contexto):\n" \
                    + "\n".join(resumos)[:5000] + "\n\n"
     anterior = []
