@@ -23,7 +23,7 @@ o GitHub. Copie cada modelo, renomeie tirando o `.exemplo` e ajuste.
 | `estilo/canal.exemplo.txt` | `estilo/canal.txt` | Texto fixo de toda descrição | Sai sem o texto fixo |
 | `estilo/elementos/logo.exemplo.png` | `estilo/elementos/logo.png` | Sua logo (PNG transparente) | Thumbnail sem logo |
 | `estilo/elementos/seta.exemplo.png` | `estilo/elementos/seta.png` | Seta opcional (PNG transparente) | Thumbnail sem seta |
-| `musicas/LEIA-ME.md` (instruções) | 3 ou mais músicas em `musicas/` | Música de fundo | Vídeo sem música |
+| `musicas/README.md` (instruções) | 3 ou mais músicas em `musicas/` | Música de fundo | Vídeo sem música |
 
 No PowerShell, dentro da pasta do projeto, **somente na primeira vez** (sobrescreve o que existir):
 
@@ -74,3 +74,7 @@ fix: Correções de bugs.
 refactor: Melhorias no código sem alteração de funcionalidade.
 
 docs: Atualizações na documentação.
+## Interface
+Dê dois cliques em `interface.bat`. Selecione os vídeos (Ctrl+clique), clique em "Gerar tudo" e peça ajustes
+em cada item. Os vídeos vão para `processados/`, dentro da própria pasta,
+e o resultado fica em `edicao/`; importe o `timeline.fcpxml` no DaVinci Resolve.

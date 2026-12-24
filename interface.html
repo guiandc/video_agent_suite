@@ -1,0 +1,120 @@
+<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Esteira de vlogs</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100vh;display:flex;font:15px system-ui;background:#15171c;color:#e8e8e8}
+nav{width:200px;flex:none;background:#1b1e25;padding:16px 10px;display:flex;flex-direction:column;gap:4px}
+nav b{padding:0 10px 12px}
+nav button{background:none;text-align:left}nav button.ativo{background:#2c3342}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:14px 24px;border-bottom:1px solid #2a2e37}
+header h1{font-size:18px;margin:0;flex:1}
+#conteudo{flex:1;overflow:auto;padding:20px 24px}
+.caixa{max-width:760px;margin:0 auto}
+button{background:#4f7cff;color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font:inherit}
+button:disabled{opacity:.4;cursor:default}
+#recarregar{font-size:20px;line-height:1;padding:8px 12px}
+input[type=text],textarea,select{background:#15171c;color:#eee;border:1px solid #444;border-radius:8px;padding:8px;font:inherit}
+img{display:block;max-width:100%;max-height:52vh;margin:0 auto;border-radius:8px;cursor:crosshair}
+pre{white-space:pre-wrap;font:inherit;line-height:1.5;background:#1f232b;border-radius:10px;padding:16px;margin:0}
+details{margin-top:14px;background:#1f232b;border-radius:10px;padding:10px 14px}details div{margin-top:8px}
+#chat{border-top:1px solid #2a2e37;padding:12px 24px}
+#historico{display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-height:20vh;overflow:auto;margin-bottom:8px}
+.balao{display:flex;gap:8px;align-items:center;background:#2c3342;border-radius:12px;padding:6px 6px 6px 12px}
+.balao button{background:none;color:#aaa;padding:2px 6px}
+#linha{display:flex;gap:8px}#pedido{flex:1;resize:none}
+#status{color:#ffd24d;padding:0 24px}#erro{color:#ff7b7b;padding:0 24px;white-space:pre-wrap}small{color:#999}
+</style>
+<nav id="menu"><b>Esteira de vlogs</b></nav>
+<main>
+ <header><h1 id="titulo_tela"></h1><button id="recarregar">⟳</button></header>
+ <div id="status"></div><div id="erro"></div>
+ <div id="conteudo"><div class="caixa">
+  <div id="arquivos">
+   <button onclick="enviar('/videos',{})">Selecionar vídeos</button>
+   <p id="lista"></p>
+   <label><input type="checkbox" id="musica" checked> com música</label>
+   <p><button onclick="pedir('tudo','')">Gerar tudo</button></p>
+   <small id="saida"></small>
+  </div>
+  <div id="previa"></div>
+  <details id="manual"><summary>Ajustes manuais (sem IA)</summary>
+   <div>Texto <input type="text" id="m_texto"> posição <select id="m_layout"></select></div>
+   <div><label><input type="checkbox" id="m_logo"> logo</label> <select id="m_pos"></select> <select id="m_tam"></select></div>
+   <div><label><input type="checkbox" id="m_seta"> seta</label> <small>clique na imagem no ponto que ela deve apontar</small></div>
+   <div><button onclick="aplicarManual()">Aplicar</button></div>
+  </details>
+ </div></div>
+ <div id="chat"><div class="caixa"><div id="historico"></div>
+  <div id="linha"><textarea id="pedido" rows="2"></textarea><button id="mandar">Enviar</button></div>
+ </div></div>
+</main>
+<script>
+// item: o que é gerado e recebe os pedidos (o roteiro muda junto com o vídeo)
+const telas={
+ arquivos:{nome:"Arquivos"},
+ video:{nome:"Vídeo",item:"video",dica:"Ex.: não corte a parte da placa de vídeo"},
+ roteiro:{nome:"Roteiro",item:"video",dica:"Ex.: comece pela montagem do PC (o vídeo é montado de novo)"},
+ titulo:{nome:"Título",item:"titulo",dica:"Ex.: sem emoji"},
+ descricao:{nome:"Descrição",item:"descricao",dica:"Ex.: deixe mais curta"},
+ thumbnail:{nome:"Thumbnail",item:"thumbnail",dica:"Ex.: centralize a logo e deixe grande"},
+ relatorio:{nome:"Relatório"}};
+const opcoes=l=>l.map(v=>`<option>${v}</option>`).join("");
+m_pos.innerHTML=opcoes(["centro","superior_esquerdo","superior_centro","superior_direito","inferior_esquerdo","inferior_centro","inferior_direito"]);
+m_tam.innerHTML=opcoes(["pequeno","medio","grande"]);
+let tela="arquivos",estado=null,alvo=[500,500],rascunhos={},enviado=null,desenhado="";
+for(const k in telas){const b=document.createElement("button");b.textContent=telas[k].nome;b.dataset.tela=k;b.onclick=()=>abrir(k);menu.append(b)}
+function abrir(k){rascunhos[tela]=pedido.value;tela=k;pedido.value=rascunhos[k]||"";desenhado="";erro.textContent="";mostrar(estado)}
+
+async function enviar(url,dados){
+ try{const r=await fetch(url,{method:"POST",headers:{"X-Esteira":"1"},body:JSON.stringify(dados)});const e=await r.json();
+  if(r.ok){mostrar(e);return true}erro.textContent=e.erro||"Falhou"}catch{erro.textContent="Sem resposta. A janela preta está aberta?"}
+}
+const pedir=(acao,texto,manual)=>enviar("/acao",{acao,pedido:texto,musica:musica.checked,manual});
+function aplicarManual(){pedir("thumbnail","manual",{texto:m_texto.value,layout:m_layout.value,
+ logo:{mostrar:m_logo.checked,posicao:m_pos.value,tamanho:m_tam.value},seta:{mostrar:m_seta.checked,alvo}})}
+async function conversar(){const t=pedido.value.trim(),onde=tela;if(!t||estado.ocupado)return;
+ enviado={onde,t};if(await pedir(telas[onde].item,t)){if(tela==onde)pedido.value="";rascunhos[onde]=""}}
+mandar.onclick=conversar;
+pedido.onkeydown=e=>{if(e.key=="Enter"&&!e.shiftKey){e.preventDefault();conversar()}};
+recarregar.onclick=()=>{const i=telas[tela].item;
+ if(i=="video"&&estado.pasta&&!confirm("Montar o vídeo de novo? Pode demorar."))return;pedir(i,"")};
+
+function mostrar(e){
+ if(!e)return;estado=e;const t=telas[tela];
+ status.textContent=e.ocupado;
+ if(e.erro){erro.textContent=e.erro;
+  if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
+ // só redesenha quando algo muda, para não atrapalhar quem está digitando
+ const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.ocupado]);
+ if(chave==desenhado)return;desenhado=chave;
+ titulo_tela.textContent=t.nome;
+ menu.querySelectorAll("button").forEach(b=>b.classList.toggle("ativo",b.dataset.tela==tela));
+ arquivos.hidden=tela!="arquivos";chat.hidden=recarregar.hidden=!t.item;
+ recarregar.title=t.item=="video"?"Montar o vídeo de novo":"Gerar outra versão";
+ pedido.placeholder=t.dica||"";
+ lista.textContent=e.videos.length?e.videos.length+" vídeo(s): "+e.videos.join(", "):"Nenhum vídeo selecionado.";
+ saida.textContent=e.pasta?"Arquivos em: "+e.pasta:"";
+
+ previa.replaceChildren();const thumb=e.itens.thumbnail;
+ manual.hidden=!(tela=="thumbnail"&&thumb&&thumb.final);
+ if(tela=="thumbnail"&&thumb){const i=new Image();i.src="/imagem/"+thumb.arquivo;previa.append(i);
+  i.onclick=ev=>{if(estado.ocupado||!thumb.final)return;const r=i.getBoundingClientRect();
+   alvo=[Math.round((ev.clientX-r.left)/r.width*1000),Math.round((ev.clientY-r.top)/r.height*1000)];m_seta.checked=true;aplicarManual()};
+  const f=thumb.final;if(f){m_layout.innerHTML=opcoes(e.layouts);m_texto.value=f.texto;m_layout.value=f.layout;
+   m_logo.checked=f.logo.mostrar;m_pos.value=f.logo.posicao;m_tam.value=f.logo.tamanho;m_seta.checked=f.seta.mostrar;alvo=f.seta.alvo}}
+ else if(tela!="arquivos"){
+  const texto=tela=="video"?(e.pasta?"Linha do tempo pronta. Importe no DaVinci Resolve o arquivo FCPXML desta pasta:\n"+e.pasta:"")
+   :tela=="roteiro"?e.roteiro:tela=="relatorio"?e.relatorio:e.itens[tela];
+  const p=document.createElement(texto?"pre":"p");
+  p.textContent=texto||(e.videos.length?"Ainda não foi gerado.":"Selecione os vídeos na tela Arquivos.");previa.append(p)}
+
+ historico.replaceChildren();
+ (e.pedidos[t.item]||[]).forEach((p,n)=>{const b=document.createElement("div"),s=document.createElement("span"),x=document.createElement("button");
+  b.className="balao";s.textContent=p.texto||p;x.textContent="✕";x.title="Remover este pedido";
+  x.onclick=()=>enviar("/remover",{tipo:t.item,indice:n});b.append(s,x);historico.append(b)});
+ historico.scrollTop=historico.scrollHeight;
+ document.querySelectorAll("main button").forEach(b=>b.disabled=!!e.ocupado);
+}
+const atualizar=async()=>{try{mostrar(await (await fetch("/estado")).json())}catch{}};
+atualizar();setInterval(atualizar,1500);
+</script>

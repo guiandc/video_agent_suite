@@ -1,5 +1,5 @@
-"""Orquestrador. Uso: python esteira.py PASTA_DO_VLOG (ou uma lista de vídeos)"""
-import json, sys, time
+"""Orquestrador. Uso: python esteira.py video1.mp4 video2.mp4 ..."""
+import json, shutil, sys, time
 from pathlib import Path
 from agentes import fala as audio
 from agentes import organizador, transcritor, observador, cortador, roteirista, redator, musica, thumbnail, resolve
@@ -8,12 +8,68 @@ from agentes.comum import info_video
 AQUI = Path(__file__).resolve().parent
 
 
-def main(videos):
-    cfg = json.loads((AQUI / "config.json").read_text(encoding="utf-8"))
+def carregar_config():
+    return json.loads((AQUI / "config.json").read_text(encoding="utf-8"))
+
+
+def nova_saida(origem):
+    """A saída fica dentro da própria pasta dos vídeos."""
+    base = Path(origem) / "edicao" / time.strftime("%Y-%m-%d_%H%M%S")
+    pasta, n = base, 1
+    while pasta.exists():
+        n += 1
+        pasta = base.with_name(f"{base.name}_{n}")
+    return pasta
+
+
+def raiz(videos):
+    """Pasta do projeto. Só aceita arquivos, todos da mesma pasta."""
+    arquivos = [Path(v).resolve() for v in videos]
+    if not arquivos or not all(a.is_file() and a.suffix.lower() in organizador.EXTENSOES
+                               for a in arquivos):
+        raise RuntimeError("Selecione arquivos de vídeo, não uma pasta.")
+    pastas = {a.parent.parent if a.parent.name == "processados" else a.parent for a in arquivos}
+    if len(pastas) != 1:
+        raise RuntimeError("Os vídeos precisam ser da mesma pasta.")
+    return pastas.pop()
+
+
+def arquivar(videos):
+    """Move só os vídeos escolhidos para <pasta>/processados. Devolve {antigo: novo}."""
+    origem = raiz(videos)
+    destino = origem / "processados"
+    soltos = [Path(v).resolve() for v in videos]
+    soltos = [p for p in soltos if p.parent == origem]
+    if not soltos:
+        return {}
+    destino.mkdir(exist_ok=True)
+    movidos = {}
+    try:
+        for video in soltos:
+            novo, n = destino / video.name, 1
+            while novo.exists():
+                n += 1
+                novo = destino / f"{video.stem} ({n}){video.suffix}"
+            video.rename(novo)
+            movidos[video] = novo
+    except OSError as e:  # arquivo aberto: desfaz para não deixar pela metade
+        for antigo, novo in movidos.items():
+            novo.rename(antigo)
+        print(f"  aviso: não consegui mover os vídeos (há arquivo aberto?): {e}")
+        return {}
+    for xml in origem.glob("edicao/*/*.fcpxml"):
+        texto = xml.read_text(encoding="utf-8")
+        for antigo, novo in movidos.items():
+            texto = texto.replace(f'"{antigo.as_uri()}"', f'"{novo.as_uri()}"')
+        xml.write_text(texto, encoding="utf-8")
+    return {str(a): str(n) for a, n in movidos.items()}
+
+
+def montar_video(cfg, videos, pasta, com_musica=True):
+    """Gera as linhas do tempo, o roteiro e o relatório. Devolve os clipes na ordem final."""
     videos = organizador.listar(cfg, videos)
     if not videos:
-        sys.exit("Nenhum vídeo encontrado.")
-    pasta = AQUI / "saida" / time.strftime("%Y-%m-%d_%H%M")
+        raise RuntimeError("Nenhum vídeo encontrado.")
     # transcrições e descrições ficam num cache, para não refazer
     cache = AQUI / "cache"
     pasta.mkdir(parents=True, exist_ok=True)
@@ -58,33 +114,44 @@ def main(videos):
                             if x["acao"] != "cortar" and c["ini"] <= x["inicio"] < c["fim"])
             cortes.append({"video": video, "info": info, "visao": visao, "fala": fala, **c})
     if not cortes:
-        sys.exit("Nada para montar.")
+        raise RuntimeError("Nada para montar.")
 
     # versão cronológica fica salva para comparar com a do roteirista
     resolve.exportar(cortes, [], pasta / "timeline_cronologica.fcpxml")
     print("Escrevendo o roteiro...")
     clipes = roteirista.roteirizar(cfg, cortes, pasta)
 
-    momentos, pos = [], 0.0
-    for c in clipes:
-        for seg, motivo in c["destaques"]:
-            momentos.append((c["video"], seg + 0.5))
-        pos += c["fim"] - c["ini"]
-
-    print("Escolhendo as músicas...")
-    musicas = musica.aplicar(cfg, clipes, AQUI / cfg["pasta_musicas"], pasta)
-    print("Escrevendo título e descrição...")
-    titulo = redator.escrever(cfg, clipes, pasta, AQUI / "estilo" / "canal.txt")
-    print("Gerando thumbnails...")
-    # destaques primeiro, depois cortes espalhados, para haver o que escolher
-    passo = max(1, len(clipes) // 6)
-    momentos += [(c["video"], (c["ini"] + c["fim"]) / 2) for c in clipes[::passo]]
-    thumbnail.gerar(cfg, momentos, titulo, AQUI / "estilo", pasta)
+    pos = sum(c["fim"] - c["ini"] for c in clipes)
+    musicas = []
+    if com_musica:
+        print("Escolhendo as músicas...")
+        musicas = musica.aplicar(cfg, clipes, AQUI / cfg["pasta_musicas"], pasta)
     resolve.exportar(clipes, musicas, pasta / "timeline.fcpxml")
 
     cab = [f"# Relatório\n\nDuração final: {pos / 60:.1f} min, {len(clipes)} cortes"]
     cab += [f'- música {m["nome"]} a partir de {m["inicio"]:.0f}s ({m["nivel"]})' for m in musicas]
     (pasta / "relatorio.md").write_text("\n".join(cab + relatorio), encoding="utf-8")
+    return clipes
+
+
+def momentos_para_thumbnail(clipes):
+    momentos = [(c["video"], seg + 0.5) for c in clipes for seg, _ in c["destaques"]]
+    passo = max(1, len(clipes) // 6)
+    return momentos + [(c["video"], (c["ini"] + c["fim"]) / 2) for c in clipes[::passo]]
+
+
+def main(videos):
+    cfg = carregar_config()
+    try:
+        pasta = nova_saida(raiz(videos))
+        clipes = montar_video(cfg, videos, pasta)
+    except RuntimeError as e:
+        sys.exit(str(e))
+    print("Escrevendo título e descrição...")
+    titulo = redator.escrever(cfg, clipes, pasta, AQUI / "estilo" / "canal.txt")
+    print("Gerando thumbnails...")
+    thumbnail.gerar(cfg, momentos_para_thumbnail(clipes), titulo, AQUI / "estilo", pasta)
+    arquivar(videos)
     print(f"Pronto: {pasta}")
 
 

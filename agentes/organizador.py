@@ -20,5 +20,10 @@ def quando(cfg, arq):
 def listar(cfg, entradas):
     arquivos = []
     for e in map(Path, entradas):
-        arquivos += [p for p in e.iterdir() if p.suffix.lower() in EXTENSOES] if e.is_dir() else [e]
+        if not e.is_dir():
+            arquivos.append(e)
+            continue
+        for pasta in (e, e / "processados"):  # os já processados continuam no projeto
+            if pasta.is_dir():
+                arquivos += [p for p in pasta.iterdir() if p.suffix.lower() in EXTENSOES]
     return sorted((str(a.resolve()) for a in arquivos), key=lambda a: (quando(cfg, a), a))
