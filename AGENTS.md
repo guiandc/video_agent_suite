@@ -95,3 +95,5 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
 - 24/12/2026: **toda mudança de código gera versão nova.** Atualizar `VERSAO` e `CHANGELOG.md`
   (correção: 0.0.1; função nova: 0.1.0), terminar o assunto do commit e o título do PR com `(vX.Y.Z)`
   e criar a tag `vX.Y.Z`.
+- 24/12/2026: o dono quer conversar e definir antes de programar quando pedir; nomes de versão e faixas
+  foram aprovados por ele (v1.1.0, `agentes/versoes.py`). Falha da IA mostra motivo e ⟳, sem número substituto.

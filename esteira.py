@@ -4,7 +4,7 @@ from pathlib import Path
 from agentes import fala as audio
 from agentes import organizador, transcritor, observador, cortador, roteirista, redator, musica, thumbnail, resolve
 from agentes import cortes as montagem
-from agentes import tempo
+from agentes import tempo, versoes
 from agentes.comum import info_video
 
 AQUI = Path(__file__).resolve().parent
@@ -14,14 +14,9 @@ def carregar_config():
     return json.loads((AQUI / "config.json").read_text(encoding="utf-8"))
 
 
-def nova_saida(origem):
-    """A saída fica dentro da própria pasta dos vídeos."""
-    base = Path(origem) / "edicao" / time.strftime("%Y-%m-%d_%H%M%S")
-    pasta, n = base, 1
-    while pasta.exists():
-        n += 1
-        pasta = base.with_name(f"{base.name}_{n}")
-    return pasta
+def nova_saida(origem, tipo="full"):
+    """A saída fica dentro da própria pasta dos vídeos, numerada por versão."""
+    return versoes.nova(origem, tipo)
 
 
 def raiz(videos):
@@ -58,6 +53,8 @@ def montar_video(cfg, videos, pasta, com_musica=True):
     # o editor só decide depois de ter o vlog inteiro transcrito
     print("Decidindo os cortes com o vlog inteiro...")
     frases = cortador.decidir(cfg, [(a[0], a[2]) for a in analises])
+    # o texto de tudo o que foi gravado, para a sugestão de duração
+    (pasta / "material.txt").write_text(tempo.material(cfg, frases), encoding="utf-8")
     tempo.encaixar(cfg, frases, [a[1]["duracao"] for a in analises])
 
     colar = False  # a gravação anterior terminou em transição
