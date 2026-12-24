@@ -4,12 +4,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 import esteira
-from agentes import cortes, estudio
+from agentes import cortes, estudio, sessao
 
 AQUI = Path(__file__).resolve().parent
 PORTA = 8765
 trava = threading.Lock()
-situacao = {"ocupado": "", "erro": "", "pasta": None, "videos": []}
+situacao = {"ocupado": "", "erro": "", "pasta": None, "videos": [],
+            "raiz": None, "sessao": None}
 
 
 def escolher_videos():
@@ -22,14 +23,49 @@ def escolher_videos():
     return [str(Path(v).resolve()) for v in saida.splitlines() if v]
 
 
+def escolher_sessao():
+    codigo = ("import sys,tkinter as tk;from tkinter import filedialog as f;r=tk.Tk();"
+              "r.withdraw();r.attributes('-topmost',True);"
+              "a=f.askopenfilename(title='Abrir sessão',filetypes=[('Sessão','*.vsession'),"
+              "('Projeto antigo (estado.json)','*.json')]);"
+              "sys.stdout.buffer.write(str(a or '').encode('utf-8'))")
+    return subprocess.run([sys.executable, "-c", codigo], capture_output=True).stdout.decode("utf-8")
+
+
+def anotar():
+    """Grava a sessão com o que está carregado."""
+    situacao["sessao"] = sessao.gravar(situacao["raiz"], situacao["videos"],
+                                       situacao["pasta"], situacao["sessao"])
+
+
+def abrir_sessao(arquivo):
+    raiz, videos, edicao, arq = sessao.ler(arquivo)
+    arq = arq or sessao.achar(raiz, videos)
+    situacao.update(raiz=raiz, videos=videos, pasta=edicao, sessao=arq)
+    faltam = [Path(v).name for v in videos if not Path(v).is_file()]
+    if faltam:
+        situacao["erro"] = "Não achei estes vídeos: " + ", ".join(faltam)
+    elif not arq:
+        anotar()  # projeto antigo ganha o arquivo .vsession
+
+
+def incompleta():
+    if not situacao["videos"]:
+        return False
+    estado = estudio.carregar(situacao["pasta"]) if situacao["pasta"] else None
+    return not estado or sessao.nomes(estado["videos"]) != sessao.nomes(situacao["videos"])
+
+
 def executar(dados):
     acao, pedido = dados["acao"], dados.get("pedido", "").strip()
     try:
         if acao in ("video", "tudo"):
             situacao["ocupado"] = "Montando o vídeo (pode demorar)..."
+            anotar()  # antes de processar, para poder retomar se parar no meio
             situacao["pasta"] = estudio.gerar_video(situacao["videos"], pedido,
-                                                    dados.get("musica", True))
+                                                    dados.get("musica", True), situacao["pasta"])
             situacao["videos"] = estudio.carregar(situacao["pasta"])["videos"]  # foram movidos
+            anotar()
         nomes = {"titulo": "título", "descricao": "descrição", "thumbnail": "thumbnail"}
         for item in (list(nomes) if acao == "tudo" else [acao] if acao in nomes else []):
             situacao["ocupado"] = f"Gerando {nomes[item]}..."
@@ -83,7 +119,11 @@ def ver_estado():
     estado = (estudio.carregar(pasta) if pasta else None) or {}
     roteiro = pasta / "roteiro.md" if pasta else None
     relatorio = pasta / "relatorio.md" if pasta else None
-    return {"ocupado": situacao["ocupado"], "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
+    raiz = situacao["raiz"]
+    return {"sessao": situacao["sessao"].name if situacao["sessao"] else "",
+            "incompleta": incompleta() and not situacao["ocupado"],
+            "fora": sessao.de_fora(raiz, situacao["videos"]) if raiz else [],
+            "ocupado": situacao["ocupado"], "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
             "layouts": layouts(), "cortes": ver_cortes(pasta), "pasta": str(pasta or ""), "itens": estado.get("itens", {}),
             "pedidos": estado.get("pedidos", {}),
             "roteiro": roteiro.read_text(encoding="utf-8") if roteiro and roteiro.exists() else "",
@@ -136,11 +176,38 @@ class Pagina(BaseHTTPRequestHandler):
             try:
                 videos = escolher_videos()
                 if videos:
-                    situacao["pasta"] = estudio.ultimo_projeto(videos)
-                    situacao["videos"] = videos
+                    pasta = estudio.ultimo_projeto(videos)  # valida a seleção
+                    raiz = esteira.raiz(videos)
+                    situacao.update(raiz=raiz, videos=videos, pasta=pasta,
+                                    sessao=sessao.achar(raiz, videos))
+                    if situacao["sessao"]:
+                        abrir_sessao(situacao["sessao"])
+                    elif pasta:
+                        anotar()
             except RuntimeError as e:
                 situacao["erro"] = str(e)
             finally:
+                trava.release()
+        elif self.path == "/abrir":
+            try:
+                if arquivo := escolher_sessao():
+                    abrir_sessao(arquivo)
+            except Exception as e:
+                traceback.print_exc()
+                situacao["erro"] = f"Não consegui abrir: {e}"
+            finally:
+                trava.release()
+        elif self.path == "/adicionar" and situacao["raiz"]:
+            livres = sessao.de_fora(situacao["raiz"], situacao["videos"])
+            novos = [str(situacao["raiz"] / n) for n in dados.get("nomes", []) if n in livres]
+            if novos:
+                situacao["videos"] = situacao["videos"] + novos
+                situacao["ocupado"] = "Começando..."
+                acao = {"acao": "video" if situacao["pasta"] else "tudo",
+                        "musica": dados.get("musica", True)}
+                threading.Thread(target=executar, args=(acao,), daemon=True).start()
+            else:
+                situacao["erro"] = "Marque ao menos um vídeo."
                 trava.release()
         elif self.path == "/remover" and situacao["pasta"]:
             try:

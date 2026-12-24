@@ -33,10 +33,12 @@ details{margin-top:14px;background:#1f232b;border-radius:10px;padding:10px 14px}
  <div id="conteudo"><div class="caixa">
   <div id="arquivos">
    <button onclick="enviar('/videos',{})">Selecionar vídeos</button>
+   <button onclick="enviar('/abrir',{})">Abrir sessão</button>
    <p id="lista"></p>
    <label><input type="checkbox" id="musica" checked> com música</label>
    <p><button onclick="pedir('tudo','')">Gerar tudo</button></p>
    <small id="saida"></small>
+   <div id="fora"></div>
   </div>
   <div id="previa"></div>
   <details id="manual"><summary>Ajustes manuais (sem IA)</summary>
@@ -70,7 +72,7 @@ function abrir(k){aberto=null;rascunhos[tela]=pedido.value;tela=k;pedido.value=r
 
 async function enviar(url,dados){
  try{const r=await fetch(url,{method:"POST",headers:{"X-Esteira":"1"},body:JSON.stringify(dados)});const e=await r.json();
-  if(r.ok){mostrar(e);return true}erro.textContent=e.erro||"Falhou"}catch{erro.textContent="Sem resposta. A janela preta está aberta?"}
+  if(r.ok){erro.textContent="";mostrar(e);return true}erro.textContent=e.erro||"Falhou"}catch{erro.textContent="Sem resposta. A janela preta está aberta?"}
 }
 const pedir=(acao,texto,manual)=>enviar("/acao",{acao,pedido:texto,musica:musica.checked,manual});
 function aplicarManual(){pedir("thumbnail","manual",{texto:m_texto.value,layout:m_layout.value,
@@ -88,7 +90,7 @@ function mostrar(e){
  if(e.erro){erro.textContent=e.erro;
   if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
  // só redesenha quando algo muda, para não atrapalhar quem está digitando
- const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.ocupado]);
+ const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.sessao,e.incompleta,e.fora,e.ocupado]);
  if(chave==desenhado)return;desenhado=chave;
  titulo_tela.textContent=t.nome;
  menu.querySelectorAll("button").forEach(b=>b.classList.toggle("ativo",b.dataset.tela==tela));
@@ -97,6 +99,15 @@ function mostrar(e){
  pedido.placeholder=t.dica||"";
  lista.textContent=e.videos.length?e.videos.length+" vídeo(s): "+e.videos.join(", "):"Nenhum vídeo selecionado.";
  saida.textContent=e.pasta?"Arquivos em: "+e.pasta:"";
+
+ if(e.sessao)saida.textContent="Sessão: "+e.sessao+(e.pasta?" · arquivos em: "+e.pasta:"");
+ if(e.incompleta&&e.sessao)saida.textContent+=" · processamento não terminado, clique em Gerar tudo para continuar";
+ fora.replaceChildren();
+ if(e.fora.length){const h=document.createElement("p");h.textContent="Vídeos desta pasta que não estão no projeto:";fora.append(h);
+  for(const n of e.fora){const l=document.createElement("label"),c=document.createElement("input");c.type="checkbox";c.value=n;
+   l.style.display="block";l.append(c," "+n);fora.append(l)}
+  const p=document.createElement("p");p.append(botao("Adicionar e montar",()=>enviar("/adicionar",
+   {nomes:[...fora.querySelectorAll("input:checked")].map(c=>c.value),musica:musica.checked})));fora.append(p)}
 
  previa.replaceChildren();const thumb=e.itens.thumbnail;
  manual.hidden=!(tela=="thumbnail"&&thumb&&thumb.final);

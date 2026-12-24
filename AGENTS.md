@@ -46,6 +46,9 @@ Entrada: pasta com vídeos. Saída: linha do tempo FCPXML para o DaVinci Resolve
 - Tela "Cortes" (assistir o que saiu e devolver ao vídeo) e botão "Abrir no DaVinci".
   `agentes/cortes.py`, dados em `montagem.json` de cada edição. Não testado no Windows.
 
+- Sessões `.vsession` na pasta dos vídeos: "Abrir sessão", retomar processamento interrompido e
+  adicionar vídeos da mesma pasta (`agentes/sessao.py`). Não testado no Windows.
+
 ## Ideias futuras
 Ver `IDEIAS.md`. Não implementar sem pedido.
 
@@ -61,3 +64,4 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
   Se não puder, nem alterar os arquivos na máquina do dono, entrega as mensagens de commit prontas.
 - 24/12/2026: DaVinci gratuito não aceita comandos de fora; o botão abre o programa e mostra o
   arquivo para importar. Trechos devolvidos não são mantidos se o vídeo for gerado de novo.
+- 24/12/2026: o dono edita não só vlogs; o arquivo de projeto é `.vsession` (escolha dele).
