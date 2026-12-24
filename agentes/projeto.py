@@ -34,7 +34,8 @@ def gravar(raiz, videos, edicao=None, arq=None):
     dados = {"videos": [relativo(v, raiz) for v in videos],
              "edicao": relativo(edicao, raiz) if edicao else None}
     if arq.exists():  # mantém o que já foi revisado
-        dados["revisados"] = json.loads(arq.read_text(encoding="utf-8")).get("revisados", [])
+        antes = json.loads(arq.read_text(encoding="utf-8"))
+        dados.update({k: antes[k] for k in ("revisados", "alvo") if k in antes})
     parcial = arq.with_suffix(".parcial")
     parcial.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
     os.replace(parcial, arq)  # uma queda no meio não corrompe o projeto
@@ -72,6 +73,17 @@ def revisar(arq, nome):
     dados = json.loads(arq.read_text(encoding="utf-8"))
     lista = dados.setdefault("revisados", [])
     lista.remove(nome) if nome in lista else lista.append(nome)
+    arq.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def alvo(arq):
+    """Duração escolhida, em minutos, ou None."""
+    return json.loads(arq.read_text(encoding="utf-8")).get("alvo") if arq and arq.exists() else None
+
+
+def escolher_alvo(arq, minutos):
+    dados = json.loads(arq.read_text(encoding="utf-8"))
+    dados["alvo"] = minutos
     arq.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
 
 

@@ -34,10 +34,11 @@ def ultimo_projeto(videos):
     return None
 
 
-def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=None):
+def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=None, alvo_seg=None):
     cfg = esteira.carregar_config()
     if progresso:
         cfg["progresso"] = progresso
+    cfg["alvo_seg"] = alvo_seg
     videos = [str(Path(v).resolve()) for v in videos]
     origem = esteira.raiz(videos)
     # ao acrescentar vídeos, o projeto continua: leva pedidos, textos e thumbnail

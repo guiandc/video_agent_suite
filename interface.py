@@ -4,8 +4,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
-from agentes import cortes, davinci, estudio, projeto
-from agentes.comum import rodar
+from agentes import cortes, davinci, estudio, projeto, tempo
+from agentes.comum import info_video, rodar
 
 AQUI = Path(__file__).resolve().parent
 PORTA = 8765
@@ -60,11 +60,17 @@ def executar(dados):
             situacao["ocupado"] = "Montando o vídeo (pode demorar)..."
             situacao["etapa"] = "analise"
             anotar()  # antes de processar, para poder retomar se parar no meio
+            alvo = projeto.alvo(situacao["projeto"])
+            alvo = alvo * 60 if alvo and alvo * 60 < total_selecionado() else None
             situacao["pasta"] = estudio.gerar_video(situacao["videos"], pedido,
                                                     dados.get("musica", True), situacao["pasta"],
-                                                    lambda e: situacao.update(etapa=e))
+                                                    lambda e: situacao.update(etapa=e), alvo)
             situacao["videos"] = estudio.carregar(situacao["pasta"])["videos"]  # foram movidos
             anotar()
+            try:
+                sugerir_tempos(situacao["pasta"])
+            except Exception:  # sem sugestão o vídeo continua valendo
+                traceback.print_exc()
         nomes = {"titulo": "título", "descricao": "descrição", "thumbnail": "thumbnail"}
         for item in (list(nomes) if acao == "tudo" else [acao] if acao in nomes else []):
             situacao["ocupado"] = f"Gerando {nomes[item]}..."
@@ -120,6 +126,43 @@ def ver_video(pasta):
     return {"cortes": lista, "ignorados": ignorados(m)}
 
 
+DURACOES = {}  # (caminho, tamanho) -> segundos, para não chamar o ffprobe a cada atualização
+
+
+def total_selecionado():
+    total = 0
+    for v in situacao["videos"]:
+        p = Path(v)
+        if not p.is_file():
+            continue
+        chave = (v, p.stat().st_size)
+        if chave not in DURACOES:
+            try:
+                DURACOES[chave] = info_video(esteira.carregar_config(), v)["duracao"]
+            except Exception:
+                traceback.print_exc()
+                DURACOES[chave] = 0
+        total += DURACOES[chave]
+    return total
+
+
+def ver_tempo(pasta, estado):
+    total = total_selecionado()
+    m = cortes.ler(pasta) if pasta else None
+    return {"total": total, "alvo": projeto.alvo(situacao["projeto"]),
+            "atual": sum(c["fim"] - c["ini"] for c in cortes.montar(m)) if m else 0,
+            "opcoes": tempo.opcoes(total, estado.get("tempos"))}
+
+
+def sugerir_tempos(pasta):
+    cfg, estado = esteira.carregar_config(), estudio.carregar(pasta)
+    roteiro = pasta / "roteiro.md"
+    estado["tempos"] = tempo.sugerir(
+        cfg, total_selecionado(), roteiro.read_text(encoding="utf-8") if roteiro.exists() else "",
+        estudio.resumo(estado))
+    estudio.salvar(pasta, estado)
+
+
 def arquivos():
     """Todos os vídeos da pasta, dizendo quais entram no processamento."""
     raiz = situacao["raiz"]
@@ -127,7 +170,9 @@ def arquivos():
         return []
     lista = [(projeto.relativo(v, raiz), True) for v in situacao["videos"]]
     lista += [(n, False) for n in projeto.de_fora(raiz, situacao["videos"])]
-    return [{"nome": n, "incluido": dentro}
+    estado = estudio.carregar(situacao["pasta"]) if situacao["pasta"] else None
+    feitos = projeto.nomes(estado["videos"]) if estado else set()
+    return [{"nome": n, "incluido": dentro, "processado": Path(n).name in feitos}
             for n, dentro in sorted(lista, key=lambda x: Path(x[0]).name.lower())]
 
 
@@ -217,7 +262,7 @@ def ver_estado():
             "projeto": situacao["projeto"].name if situacao["projeto"] else "",
             "incompleta": incompleta() and not situacao["ocupado"],
             "thumb_data": data_thumb(pasta, estado), "arquivos": arquivos(),
-            "raiz": str(situacao["raiz"] or ""),
+            "raiz": str(situacao["raiz"] or ""), "tempo": ver_tempo(pasta, estado),
             "ocupado": situacao["ocupado"], "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
             "pasta": str(pasta or ""), "itens": estado.get("itens", {}),
             "pedidos": estado.get("pedidos", {}),
@@ -400,6 +445,27 @@ class Pagina(BaseHTTPRequestHandler):
             try:
                 escolher_arquivo(dados["nome"], bool(dados["incluir"]))
             except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/alvo" and situacao["raiz"]:
+            try:
+                minutos = dados.get("minutos")
+                if minutos is not None:
+                    minutos, total = round(float(minutos), 1), total_selecionado() / 60
+                    if not 0.5 <= minutos < total:
+                        raise RuntimeError(f"Escolha entre 0,5 min e menos que o material ({total:.1f} min).")
+                anotar()
+                projeto.escolher_alvo(situacao["projeto"], minutos)
+            except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/sugerir" and situacao["pasta"]:
+            try:
+                sugerir_tempos(situacao["pasta"])
+            except Exception as e:
+                traceback.print_exc()
                 situacao["erro"] = str(e)
             finally:
                 trava.release()

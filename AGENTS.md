@@ -87,3 +87,6 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
   no teste do dono (motivo ainda desconhecido).
 - 24/12/2026: Arquivos mostra cartões com prévia e seleção; o botão é "Processar". Ações da plataforma (abrir
   pasta) não se parecem com botões comuns: ficam no rodapé do menu.
+- 24/12/2026: duração do vídeo é um alvo único aproximado (±10%), sem cortar frase no meio
+  (`agentes/tempo.py`). Faixas sugeridas pelo Claude: curto 3–6, médio 8–12, longo 15–25 min; só
+  aparecem se o material passar do mínimo em 25%. Proposta a confirmar com o dono.

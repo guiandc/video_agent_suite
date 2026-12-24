@@ -38,10 +38,14 @@ summary{cursor:pointer;font-weight:bold}
 #davinci{margin-bottom:4px}
 .acoes{display:flex;align-items:center;gap:16px}#processar{font-size:16px;font-weight:bold;padding:11px 22px}
 #grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:12px}
-.video{background:#1f232b;border:2px solid #4f7cff;border-radius:10px;padding:8px}.video.fora{border-color:transparent}.video.fora .mini{opacity:.4}
+.video{position:relative;background:#1f232b;border:2px solid #4f7cff;border-radius:10px;padding:8px}
+.video.processado{border-color:#4ccb7a}.video.fora{border-color:transparent}.video.fora .mini{opacity:.35}
 .video .mini,.video .mini img{width:100%}.video .mini img{height:115px}
-.video b{display:block;margin:6px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px}
-.video label{display:flex;gap:6px;align-items:center;cursor:pointer;font-size:13px}
+.video b{display:block;margin-top:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px}
+.marca_video{position:absolute;left:14px;top:14px;width:16px;height:16px;margin:0;opacity:.85;cursor:pointer}
+.selo{position:absolute;right:14px;top:14px;background:#000b;color:#4ccb7a;font-size:11px;border-radius:6px;padding:2px 7px;pointer-events:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}button.chip{background:none;border:1px solid #444c5c;color:#ddd;padding:6px 12px}
+button.chip.marcado{background:#2c3a63;border-color:#4f7cff}.campo{background:#15171c;color:#eee;border:1px solid #444;border-radius:8px;padding:6px}
 nav #abrir_pasta{order:1;margin-top:auto;border:1px solid #333a48;border-radius:10px;padding:10px;color:#ccc}
 nav #abrir_pasta:hover{border-color:#4f7cff;background:#222734}
 #abrir_pasta span{flex:1;min-width:0;display:flex;flex-direction:column}#abrir_pasta b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -73,6 +77,7 @@ nav #abrir_pasta:hover{border-color:#4f7cff;background:#222734}
   </div>
   <div id="aba_video">
    <button id="davinci">Abrir no DaVinci</button>
+   <details><summary id="t_tempo"></summary><div id="tempo_video"></div></details>
    <details><summary id="t_ignorados"></summary><div id="ignorados"></div></details>
    <details open><summary id="t_cortes"></summary><div id="cortes"></div></details>
   </div>
@@ -120,7 +125,7 @@ function mostrar(e){
  if(e.erro){erro.textContent=e.erro;
   if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
  // só redesenha quando algo muda, para não atrapalhar quem está digitando
- const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.arquivos,e.raiz,e.ocupado]);
+ const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.arquivos,e.raiz,e.tempo,e.ocupado]);
  if(chave==desenhado)return;desenhado=chave;
  titulo_tela.textContent=t.nome;
  menu.querySelectorAll("[data-tela]").forEach(b=>{b.classList.toggle("ativo",b.dataset.tela==tela);const s=e.etapas[b.dataset.tela];
@@ -130,13 +135,14 @@ function mostrar(e){
  recarregar.title=t.item=="video"?"Montar o vídeo de novo":"Gerar outra versão";
  pedido.placeholder=t.dica||"";
  const n=e.videos.length,plural=n==1?"vídeo":"vídeos";
- processar.textContent=e.pasta&&!e.incompleta?"Processar novamente":`Processar ${n} ${plural}`;
- lista.textContent=`${n} de ${e.arquivos.length} vídeo(s) da pasta selecionado(s). Desmarcar não apaga nem move o arquivo.`;
+ processar.textContent=e.pasta&&!e.incompleta?"Reprocessar":`Processar ${n} ${plural}`;
+ lista.textContent=`${n} de ${e.arquivos.length} vídeo(s) selecionado(s). Verde: já processado. Azul: novo. Apagado: fora.`;
  saida.textContent=(e.projeto?"Projeto: "+e.projeto:"")
   +(e.incompleta&&e.pasta?" · a seleção mudou ou o processamento não terminou: processe de novo":"");
  nome_pasta.textContent=e.raiz.split(/[\\/]/).pop();abrir_pasta.disabled=false;abrir_pasta.title=e.raiz;
  parte("grade",[e.raiz,e.arquivos,!!e.ocupado],()=>{grade.replaceChildren();for(const v of e.arquivos)grade.append(cartaoArquivo(v,!!e.ocupado))});
  abaVideo(e);
+ parte("tempo",[e.raiz,e.tempo,e.pasta,!!e.ocupado],()=>desenharTempo(e));
 
  previa.replaceChildren();const thumb=e.itens.thumbnail;
  const temthumb=tela=="thumbnail"&&!!thumb;gimp.hidden=!temthumb;
@@ -180,11 +186,29 @@ function abaVideo(e){
   for(const c of l)cortes.append(cartao(c,e.pasta))});
 }
 function cartaoArquivo(v,ocupado){
- const d=document.createElement("div"),l=document.createElement("label"),c=document.createElement("input"),q="?n="+encodeURIComponent(v.nome),nome=v.nome.split("/").pop();
- d.className="video"+(v.incluido?"":" fora");c.type="checkbox";c.checked=v.incluido;c.disabled=ocupado;
+ const d=document.createElement("div"),c=document.createElement("input"),q="?n="+encodeURIComponent(v.nome),nome=v.nome.split("/").pop();
+ d.className="video"+(v.processado?" processado":"")+(v.incluido?"":" fora");c.type="checkbox";c.className="marca_video";c.checked=v.incluido;c.disabled=ocupado;
+ c.title=v.incluido?"Tirar do processamento (o arquivo não é apagado)":"Incluir no processamento";
  c.onchange=async()=>{await enviar("/incluir",{nome:v.nome,incluir:c.checked});delete partes.grade;desenhado="";mostrar(estado)};
- const t=texto("b",nome);t.title=v.nome;l.append(c,v.incluido?"Vai ser processado":"Fora do processamento");
- d.append(miniatura("/ign_quadro"+q,()=>assistir("/ign_video"+q,"/ign_leve"+q)),t,l);return d}
+ const t=texto("b",nome);t.title=v.nome;d.append(miniatura("/ign_quadro"+q,()=>assistir("/ign_video"+q,"/ign_leve"+q)),c,t);
+ if(v.processado){const s=texto("span","✓ Processado");s.className="selo";d.append(s)}
+ return d}
+const minutos=m=>{const s=Math.round(m*60);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+function desenharTempo(e){
+ const t=e.tempo,nomes={recomendado:"Recomendado",curto:"Curto",medio:"Médio",longo:"Longo"};
+ t_tempo.textContent="Duração do vídeo · "+(t.alvo?`alvo de ${minutos(t.alvo)}`:"automática");tempo_video.replaceChildren();
+ tempo_video.append(texto("p",`Material selecionado: ${minutos(t.total/60)}`+(t.atual?` · vídeo atual: ${minutos(t.atual/60)}`:"")+". O alvo é aproximado: só saem frases inteiras."));
+ const linha=document.createElement("div");linha.className="chips";
+ const chip=(rotulo,valor,marcado,dica)=>{const b=botao(rotulo,()=>enviar("/alvo",{minutos:valor}));b.className="chip"+(marcado?" marcado":"");b.title=dica||"";b.disabled=!!e.ocupado;linha.append(b)};
+ chip("Automático",null,!t.alvo,"O editor decide, sem alvo");
+ for(const [k,o] of Object.entries(t.opcoes))chip(`${nomes[k]} · ${minutos(o.minutos)}`,o.minutos,t.alvo===o.minutos,o.motivo);
+ tempo_video.append(linha);
+ const rec=t.opcoes.recomendado;if(rec&&rec.motivo)tempo_video.append(texto("small","Recomendado: "+rec.motivo));
+ const p=document.createElement("p"),i=document.createElement("input");i.type="number";i.min=.5;i.step=.5;i.placeholder="min";i.style.width="80px";i.className="campo";
+ const usar=botao("Usar",()=>i.value&&enviar("/alvo",{minutos:Number(i.value)}));usar.className="chip";p.append("Outro (minutos): ",i," ",usar);tempo_video.append(p);
+ const acoes=document.createElement("p");
+ if(e.pasta){const s=botao("Pedir sugestão à IA",()=>enviar("/sugerir",{}));s.className="chip";s.disabled=!!e.ocupado;acoes.append(s," ")}
+ const r=botao(e.pasta?"Reprocessar":"Processar",()=>pedir("tudo",""));r.disabled=!!e.ocupado;acoes.append(r);tempo_video.append(acoes)}
 function cartaoIgnorado(v,mostrarTudo){
  const d=document.createElement("div"),info=document.createElement("div"),botoes=document.createElement("div"),q="?n="+encodeURIComponent(v.nome);
  d.className="corte"+(v.revisado?" revisado":"");

@@ -4,6 +4,7 @@ from pathlib import Path
 from agentes import fala as audio
 from agentes import organizador, transcritor, observador, cortador, roteirista, redator, musica, thumbnail, resolve
 from agentes import cortes as montagem
+from agentes import tempo
 from agentes.comum import info_video
 
 AQUI = Path(__file__).resolve().parent
@@ -88,6 +89,7 @@ def montar_video(cfg, videos, pasta, com_musica=True):
     # o editor só decide depois de ter o vlog inteiro transcrito
     print("Decidindo os cortes com o vlog inteiro...")
     frases = cortador.decidir(cfg, [(a[0], a[2]) for a in analises])
+    tempo.encaixar(cfg, frases, [a[1]["duracao"] for a in analises])
 
     colar = False  # a gravação anterior terminou em transição
     for (video, info, _, visao), trechos in zip(analises, frases):
