@@ -80,3 +80,4 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
   editáveis com o mouse.
 - 24/12/2026: sem prévia do vídeo inteiro na tela (processamento demais); revisar no DaVinci.
 - 24/12/2026: thumbnail é finalizada no GIMP (como o vídeo no DaVinci); a interface só gera e refaz.
+- 24/12/2026: chat com IA só em Roteiro, Título e Descrição. O Vídeo não tem chat.
