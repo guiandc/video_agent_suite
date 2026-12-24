@@ -120,11 +120,38 @@ def ver_video(pasta):
     return {"cortes": lista, "ignorados": ignorados(m)}
 
 
+def arquivos():
+    """Todos os vídeos da pasta, dizendo quais entram no processamento."""
+    raiz = situacao["raiz"]
+    if not raiz:
+        return []
+    lista = [(projeto.relativo(v, raiz), True) for v in situacao["videos"]]
+    lista += [(n, False) for n in projeto.de_fora(raiz, situacao["videos"])]
+    return [{"nome": n, "incluido": dentro}
+            for n, dentro in sorted(lista, key=lambda x: Path(x[0]).name.lower())]
+
+
+def escolher_arquivo(nome, incluir):
+    """Põe ou tira um vídeo do processamento. Nenhum arquivo é apagado nem movido."""
+    atual = next((a for a in arquivos() if a["nome"] == nome), None)
+    if not atual or atual["incluido"] == incluir:
+        return
+    raiz = situacao["raiz"]
+    if incluir:
+        situacao["videos"] = situacao["videos"] + [str(raiz / nome)]
+    else:
+        restantes = [v for v in situacao["videos"] if Path(v).name != Path(nome).name]
+        if not restantes:
+            raise RuntimeError("O projeto precisa de pelo menos um vídeo.")
+        situacao["videos"] = restantes
+    if situacao["projeto"]:
+        anotar()
+
+
 def ignorado(consulta):
-    """Caminho de um vídeo da lista de ignorados (só aceita os que estão nela)."""
+    """Caminho de um vídeo da pasta do projeto (só aceita os que aparecem na tela)."""
     nome = parse_qs(consulta).get("n", [""])[0]
-    m = cortes.ler(situacao["pasta"]) if situacao["pasta"] else None
-    if nome not in [i["nome"] for i in ignorados(m)]:
+    if nome not in [a["nome"] for a in arquivos()]:
         raise RuntimeError("Vídeo desconhecido.")
     return situacao["raiz"] / nome
 
@@ -189,7 +216,8 @@ def ver_estado():
     return {**ver_video(pasta), "etapas": etapas(estado),
             "projeto": situacao["projeto"].name if situacao["projeto"] else "",
             "incompleta": incompleta() and not situacao["ocupado"],
-            "thumb_data": data_thumb(pasta, estado),
+            "thumb_data": data_thumb(pasta, estado), "arquivos": arquivos(),
+            "raiz": str(situacao["raiz"] or ""),
             "ocupado": situacao["ocupado"], "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
             "pasta": str(pasta or ""), "itens": estado.get("itens", {}),
             "pedidos": estado.get("pedidos", {}),
@@ -263,7 +291,7 @@ class Pagina(BaseHTTPRequestHandler):
                 parcial = saida.with_name("parcial_" + saida.name)
                 opcoes = ["-vf", "scale=-2:480", "-c:v", "libx264", "-preset", "veryfast",
                           "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2"] if leve \
-                    else ["-frames:v", "1", "-vf", "scale=-2:180"]
+                    else ["-vf", "thumbnail,scale=-2:180", "-frames:v", "1"]
                 rodar([cfg["ffmpeg"], "-y", "-i", video, *opcoes, parcial])
                 parcial.replace(saida)
             return self.transmitir(saida) if leve else self.responder(saida.read_bytes(), "image/jpeg")
@@ -364,6 +392,13 @@ class Pagina(BaseHTTPRequestHandler):
         elif self.path == "/pasta" and situacao["raiz"]:
             try:
                 abrir_pasta()
+            except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/incluir" and situacao["raiz"]:
+            try:
+                escolher_arquivo(dados["nome"], bool(dados["incluir"]))
             except Exception as e:
                 situacao["erro"] = str(e)
             finally:

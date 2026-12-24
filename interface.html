@@ -36,6 +36,16 @@ summary{cursor:pointer;font-weight:bold}
 .mini{position:relative;width:160px;flex:none;align-self:flex-start;cursor:pointer}.mini img{width:160px;height:90px;object-fit:cover;cursor:pointer}
 .mini span{position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:#000a;display:flex;align-items:center;justify-content:center}
 #davinci{margin-bottom:4px}
+.acoes{display:flex;align-items:center;gap:16px}#processar{font-size:16px;font-weight:bold;padding:11px 22px}
+#grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:12px}
+.video{background:#1f232b;border:2px solid #4f7cff;border-radius:10px;padding:8px}.video.fora{border-color:transparent}.video.fora .mini{opacity:.4}
+.video .mini,.video .mini img{width:100%}.video .mini img{height:115px}
+.video b{display:block;margin:6px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px}
+.video label{display:flex;gap:6px;align-items:center;cursor:pointer;font-size:13px}
+nav #abrir_pasta{order:1;margin-top:auto;border:1px solid #333a48;border-radius:10px;padding:10px;color:#ccc}
+nav #abrir_pasta:hover{border-color:#4f7cff;background:#222734}
+#abrir_pasta span{flex:1;min-width:0;display:flex;flex-direction:column}#abrir_pasta b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#abrir_pasta i{font-style:normal;color:#777}
 #janela{position:fixed;inset:0;background:#000c;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px}
 #janela video{width:min(900px,92vw);max-height:80vh}
 #status{color:#ffd24d;padding:0 24px}#erro{color:#ff7b7b;padding:0 24px;white-space:pre-wrap}small{color:#999}
@@ -46,17 +56,20 @@ summary{cursor:pointer;font-weight:bold}
  <div id="erro_inicio"></div>
 </div>
 <div id="app" hidden>
-<nav id="menu"><button id="marca" title="Voltar à página inicial">Video Agent Suite</button></nav>
+<nav id="menu"><button id="marca" title="Voltar à página inicial">Video Agent Suite</button>
+ <button id="abrir_pasta" title="Abrir a pasta no explorador">
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"/></svg>
+  <span><small>Pasta do projeto</small><b id="nome_pasta"></b></span><i>↗</i></button></nav>
 <main>
  <header><h1 id="titulo_tela"></h1><button id="recarregar">⟳</button></header>
  <div id="status"></div><div id="erro"></div>
  <div id="conteudo"><div class="caixa">
   <div id="arquivos">
+   <div class="acoes"><button id="processar"></button>
+    <label><input type="checkbox" id="musica" checked> com música</label></div>
    <p id="lista"></p>
-   <label><input type="checkbox" id="musica" checked> com música</label>
-   <p><button onclick="pedir('tudo','')">Gerar tudo</button></p>
    <small id="saida"></small>
-   <p><button id="abrir_pasta">Abrir pasta do projeto</button></p>
+   <div id="grade"></div>
   </div>
   <div id="aba_video">
    <button id="davinci">Abrir no DaVinci</button>
@@ -107,7 +120,7 @@ function mostrar(e){
  if(e.erro){erro.textContent=e.erro;
   if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
  // só redesenha quando algo muda, para não atrapalhar quem está digitando
- const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.ocupado]);
+ const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.arquivos,e.raiz,e.ocupado]);
  if(chave==desenhado)return;desenhado=chave;
  titulo_tela.textContent=t.nome;
  menu.querySelectorAll("[data-tela]").forEach(b=>{b.classList.toggle("ativo",b.dataset.tela==tela);const s=e.etapas[b.dataset.tela];
@@ -116,11 +129,13 @@ function mostrar(e){
  arquivos.hidden=tela!="arquivos";recarregar.hidden=!t.item;chat.hidden=!t.item||!!t.semchat;
  recarregar.title=t.item=="video"?"Montar o vídeo de novo":"Gerar outra versão";
  pedido.placeholder=t.dica||"";
- lista.textContent=e.videos.length?e.videos.length+" vídeo(s): "+e.videos.join(", "):"Nenhum vídeo selecionado.";
- saida.textContent=e.pasta?"Arquivos em: "+e.pasta:"";
-
- saida.textContent=(e.projeto?"Projeto: "+e.projeto:"")+(e.pasta?" · arquivos em: "+e.pasta:"")
-  +(e.incompleta&&e.projeto?" · processamento não terminado, clique em Gerar tudo para continuar":"");
+ const n=e.videos.length,plural=n==1?"vídeo":"vídeos";
+ processar.textContent=e.pasta&&!e.incompleta?"Processar novamente":`Processar ${n} ${plural}`;
+ lista.textContent=`${n} de ${e.arquivos.length} vídeo(s) da pasta selecionado(s). Desmarcar não apaga nem move o arquivo.`;
+ saida.textContent=(e.projeto?"Projeto: "+e.projeto:"")
+  +(e.incompleta&&e.pasta?" · a seleção mudou ou o processamento não terminou: processe de novo":"");
+ nome_pasta.textContent=e.raiz.split(/[\\/]/).pop();abrir_pasta.disabled=false;abrir_pasta.title=e.raiz;
+ parte("grade",[e.raiz,e.arquivos,!!e.ocupado],()=>{grade.replaceChildren();for(const v of e.arquivos)grade.append(cartaoArquivo(v,!!e.ocupado))});
  abaVideo(e);
 
  previa.replaceChildren();const thumb=e.itens.thumbnail;
@@ -164,6 +179,12 @@ function abaVideo(e){
   cortes.append(texto("p","Devolver um trecho regrava a timeline.fcpxml. Se o DaVinci já a importou, importe de novo."));
   for(const c of l)cortes.append(cartao(c,e.pasta))});
 }
+function cartaoArquivo(v,ocupado){
+ const d=document.createElement("div"),l=document.createElement("label"),c=document.createElement("input"),q="?n="+encodeURIComponent(v.nome),nome=v.nome.split("/").pop();
+ d.className="video"+(v.incluido?"":" fora");c.type="checkbox";c.checked=v.incluido;c.disabled=ocupado;
+ c.onchange=async()=>{await enviar("/incluir",{nome:v.nome,incluir:c.checked});delete partes.grade;desenhado="";mostrar(estado)};
+ const t=texto("b",nome);t.title=v.nome;l.append(c,v.incluido?"Vai ser processado":"Fora do processamento");
+ d.append(miniatura("/ign_quadro"+q,()=>assistir("/ign_video"+q,"/ign_leve"+q)),t,l);return d}
 function cartaoIgnorado(v,mostrarTudo){
  const d=document.createElement("div"),info=document.createElement("div"),botoes=document.createElement("div"),q="?n="+encodeURIComponent(v.nome);
  d.className="corte"+(v.revisado?" revisado":"");
@@ -192,7 +213,7 @@ function assistir(src,reserva){tocador.onerror=()=>{if(reserva&&janela.hidden===
 function fechar(){tocador.onerror=null;janela.hidden=true;tocador.pause();tocador.removeAttribute("src")}
 janela.onclick=ev=>{if(ev.target!==tocador)fechar()};document.addEventListener("keydown",ev=>{if(ev.key=="Escape")fechar()});
 novo.onclick=()=>enviar("/videos",{});abrir_p.onclick=()=>enviar("/abrir",{});marca.onclick=()=>enviar("/fechar",{});
-davinci.onclick=abrirDavinci;abrir_pasta.onclick=()=>enviar("/pasta",{});abrir_gimp.onclick=()=>enviar("/gimp",{});
+davinci.onclick=abrirDavinci;processar.onclick=()=>pedir("tudo","");abrir_pasta.onclick=()=>enviar("/pasta",{});abrir_gimp.onclick=()=>enviar("/gimp",{});
 const atualizar=async()=>{try{mostrar(await (await fetch("/estado")).json())}catch{}};
 atualizar();setInterval(atualizar,1500);
 </script>

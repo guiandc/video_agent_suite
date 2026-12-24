@@ -85,3 +85,5 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
   importa). Experimental: não testado no Resolve.
 - 24/12/2026: tela Arquivos tem "Abrir pasta do projeto". DaVinci gratuito: o script no menu não funcionou
   no teste do dono (motivo ainda desconhecido).
+- 24/12/2026: Arquivos mostra cartões com prévia e seleção; o botão é "Processar". Ações da plataforma (abrir
+  pasta) não se parecem com botões comuns: ficam no rodapé do menu.
