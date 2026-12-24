@@ -22,7 +22,9 @@ details{margin-top:14px;background:#1f232b;border-radius:10px;padding:10px 14px}
 .balao{display:flex;gap:8px;align-items:center;background:#2c3342;border-radius:12px;padding:6px 6px 6px 12px}
 .balao button{background:none;color:#aaa;padding:2px 6px}
 #linha{display:flex;gap:8px}#pedido{flex:1;resize:none}
-#status{color:#ffd24d;padding:0 24px}#erro{color:#ff7b7b;padding:0 24px;white-space:pre-wrap}small{color:#999}
+.corte{background:#1f232b;border-radius:10px;padding:12px 14px;margin-bottom:10px}.corte p{margin:6px 0}
+.corte.voltou{border-left:4px solid #4ccb7a}.corte button{margin-right:8px}video{display:block;width:100%;max-height:45vh;margin-top:10px}
+#davinci{margin-top:12px}#status{color:#ffd24d;padding:0 24px}#erro{color:#ff7b7b;padding:0 24px;white-space:pre-wrap}small{color:#999}
 </style>
 <nav id="menu"><b>Esteira de vlogs</b></nav>
 <main>
@@ -53,6 +55,7 @@ details{margin-top:14px;background:#1f232b;border-radius:10px;padding:10px 14px}
 const telas={
  arquivos:{nome:"Arquivos"},
  video:{nome:"Vídeo",item:"video",dica:"Ex.: não corte a parte da placa de vídeo"},
+ cortes:{nome:"Cortes"},
  roteiro:{nome:"Roteiro",item:"video",dica:"Ex.: comece pela montagem do PC (o vídeo é montado de novo)"},
  titulo:{nome:"Título",item:"titulo",dica:"Ex.: sem emoji"},
  descricao:{nome:"Descrição",item:"descricao",dica:"Ex.: deixe mais curta"},
@@ -61,9 +64,9 @@ const telas={
 const opcoes=l=>l.map(v=>`<option>${v}</option>`).join("");
 m_pos.innerHTML=opcoes(["centro","superior_esquerdo","superior_centro","superior_direito","inferior_esquerdo","inferior_centro","inferior_direito"]);
 m_tam.innerHTML=opcoes(["pequeno","medio","grande"]);
-let tela="arquivos",estado=null,alvo=[500,500],rascunhos={},enviado=null,desenhado="";
+let tela="arquivos",estado=null,alvo=[500,500],rascunhos={},enviado=null,desenhado="",aberto=null;
 for(const k in telas){const b=document.createElement("button");b.textContent=telas[k].nome;b.dataset.tela=k;b.onclick=()=>abrir(k);menu.append(b)}
-function abrir(k){rascunhos[tela]=pedido.value;tela=k;pedido.value=rascunhos[k]||"";desenhado="";erro.textContent="";mostrar(estado)}
+function abrir(k){aberto=null;rascunhos[tela]=pedido.value;tela=k;pedido.value=rascunhos[k]||"";desenhado="";erro.textContent="";mostrar(estado)}
 
 async function enviar(url,dados){
  try{const r=await fetch(url,{method:"POST",headers:{"X-Esteira":"1"},body:JSON.stringify(dados)});const e=await r.json();
@@ -85,7 +88,7 @@ function mostrar(e){
  if(e.erro){erro.textContent=e.erro;
   if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
  // só redesenha quando algo muda, para não atrapalhar quem está digitando
- const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.ocupado]);
+ const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.ocupado]);
  if(chave==desenhado)return;desenhado=chave;
  titulo_tela.textContent=t.nome;
  menu.querySelectorAll("button").forEach(b=>b.classList.toggle("ativo",b.dataset.tela==tela));
@@ -102,11 +105,13 @@ function mostrar(e){
    alvo=[Math.round((ev.clientX-r.left)/r.width*1000),Math.round((ev.clientY-r.top)/r.height*1000)];m_seta.checked=true;aplicarManual()};
   const f=thumb.final;if(f){m_layout.innerHTML=opcoes(e.layouts);m_texto.value=f.texto;m_layout.value=f.layout;
    m_logo.checked=f.logo.mostrar;m_pos.value=f.logo.posicao;m_tam.value=f.logo.tamanho;m_seta.checked=f.seta.mostrar;alvo=f.seta.alvo}}
+ else if(tela=="cortes")listar(e);
  else if(tela!="arquivos"){
   const texto=tela=="video"?(e.pasta?"Linha do tempo pronta. Importe no DaVinci Resolve o arquivo FCPXML desta pasta:\n"+e.pasta:"")
    :tela=="roteiro"?e.roteiro:tela=="relatorio"?e.relatorio:e.itens[tela];
   const p=document.createElement(texto?"pre":"p");
-  p.textContent=texto||(e.videos.length?"Ainda não foi gerado.":"Selecione os vídeos na tela Arquivos.");previa.append(p)}
+  p.textContent=texto||(e.videos.length?"Ainda não foi gerado.":"Selecione os vídeos na tela Arquivos.");previa.append(p);
+  if(tela=="video"&&e.pasta){const b=botao("Abrir no DaVinci",abrirDavinci);b.id="davinci";previa.append(b)}}
 
  historico.replaceChildren();
  (e.pedidos[t.item]||[]).forEach((p,n)=>{const b=document.createElement("div"),s=document.createElement("span"),x=document.createElement("button");
@@ -114,6 +119,28 @@ function mostrar(e){
   x.onclick=()=>enviar("/remover",{tipo:t.item,indice:n});b.append(s,x);historico.append(b)});
  historico.scrollTop=historico.scrollHeight;
  document.querySelectorAll("main button").forEach(b=>b.disabled=!!e.ocupado);
+}
+const botao=(texto,acao)=>{const b=document.createElement("button");b.textContent=texto;b.onclick=acao;return b};
+const tempo=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+async function abrirDavinci(){
+ // copia primeiro, enquanto o clique ainda permite usar a área de transferência
+ const sep=estado.pasta.includes("\\")?"\\":"/";
+ try{await navigator.clipboard.writeText(estado.pasta+sep+"timeline.fcpxml")}catch{}
+ if(await enviar("/davinci",{})&&!estado.erro)
+  status.textContent="No DaVinci, abra um projeto, aperte Ctrl+Shift+I, cole (Ctrl+V) e Enter."}
+function listar(e){
+ const aviso=t=>{const p=document.createElement("p");p.textContent=t;previa.append(p)};
+ if(!e.cortes)return aviso(e.pasta?"Este projeto é anterior a esta tela. Gere o vídeo de novo.":"Gere o vídeo primeiro.");
+ if(!e.cortes.length)return aviso("Nada relevante ficou de fora.");
+ aviso("Devolver ou tirar um trecho regrava a timeline.fcpxml. Se o DaVinci já a importou, importe de novo.");
+ for(const c of e.cortes){const d=document.createElement("div"),t=document.createElement("b"),f=document.createElement("p"),m=document.createElement("small"),l=document.createElement("p");
+  d.className="corte"+(c.voltou?" voltou":"");t.textContent=`${c.video} · ${tempo(c.ini)} a ${tempo(c.fim)}`+(c.voltou?" · de volta ao vídeo":"");
+  f.textContent=c.texto||"(sem fala)";m.textContent=c.motivo;
+  l.append(botao("▶ Assistir",()=>{aberto=aberto===c.id?null:c.id;desenhado="";mostrar(estado)}),
+   botao(c.voltou?"Tirar de novo":"Devolver ao vídeo",()=>enviar("/cortes",{id:c.id})));
+  d.append(t,f,m,l);
+  if(aberto===c.id){const v=document.createElement("video");v.controls=v.autoplay=true;v.src="/previa/"+c.id+"?"+encodeURIComponent(e.pasta);d.append(v)}
+  previa.append(d)}
 }
 const atualizar=async()=>{try{mostrar(await (await fetch("/estado")).json())}catch{}};
 atualizar();setInterval(atualizar,1500);

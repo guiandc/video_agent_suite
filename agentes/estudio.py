@@ -2,7 +2,7 @@
 import json, shutil
 from pathlib import Path
 import esteira
-from . import capa, thumbnail
+from . import capa, cortes, thumbnail
 from .comum import perguntar_ia
 
 AQUI = esteira.AQUI
@@ -59,6 +59,7 @@ def gerar_video(videos, pedido="", com_musica=True):
             gravar_texto(pasta, tipo, estado["itens"][tipo])
     movidos = esteira.arquivar(videos)
     if movidos:
+        cortes.renomear(pasta, movidos)
         for c in estado["clipes"]:
             c["video"] = movidos.get(c["video"], c["video"])
         estado.pop("momentos", None)
