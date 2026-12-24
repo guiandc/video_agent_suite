@@ -2,8 +2,8 @@
 import time, json, shutil
 from pathlib import Path
 import esteira
-from . import camadas, cortes, thumbnail, versoes
-from .comum import perguntar_ia
+from . import camadas, cortes, versoes
+from .comum import perguntar_ia, rodar
 
 AQUI = esteira.AQUI
 
@@ -99,27 +99,83 @@ def gerar_texto(pasta, tipo, pedido=""):
     salvar(pasta, estado)
 
 
-def gerar_thumbnail(pasta):
-    """Cada geração tem número próprio, para nunca apagar o que foi editado no GIMP."""
+def momentos_livres(clipes, usados, quantos=6):
+    """Quadros ainda não usados como fundo, espalhados pelo vídeo inteiro."""
+    passo = max(1.0, sum(c["fim"] - c["ini"] for c in clipes) / 40)
+    todos = []
+    for c in clipes:
+        t = c["ini"] + min(passo, c["fim"] - c["ini"]) / 2
+        while t < c["fim"]:
+            todos.append([c["video"], round(t, 2)])
+            t += passo
+    nome = lambda v: Path(v).name
+    livres = [m for m in todos if not any(nome(m[0]) == nome(v) and abs(m[1] - t) < passo / 2
+                                          for v, t in usados)]
+    if not livres:  # acabaram: recomeça, menos o último
+        livres = [m for m in todos if not usados or m != usados[-1]] or todos
+        usados.clear()
+    salto = max(1, len(livres) // quantos)
+    return livres[salto // 2::salto][:quantos]
+
+
+def extrair(cfg, video, seg, arq, filtro=()):
+    rodar([cfg["ffmpeg"], "-y", "-ss", f"{seg:.3f}", "-i", video, "-frames:v", "1", *filtro,
+           "-q:v", "2", arq])
+    return arq.exists()
+
+
+def gerar_thumbnail(pasta, parte=""):
+    """parte: "fundo" troca só a imagem, "frase" só o texto, vazio troca os dois.
+    Cada geração tem número próprio, para nunca apagar o que foi editado no GIMP."""
     cfg, estado = esteira.carregar_config(), carregar(pasta)
     estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
     item = estado["itens"].get("thumbnail") or {}
-    momentos = esteira.momentos_para_thumbnail(estado["clipes"])
-    giro = estado.get("giro", 0) % max(1, len(momentos))
-    estado["giro"] = giro + 2
-    quadros = thumbnail.candidatos(cfg, momentos[giro:] + momentos[:giro], pasta)
+    atual = pasta / item.get("quadro", "nao_existe")
+    if parte and not atual.is_file():
+        raise RuntimeError("Gere uma thumbnail nova (⟳ no topo) antes de trocar só uma parte.")
+    usados, momentos, quadros = estado.get("fundos_usados", []), [], []
+    if parte != "frase":
+        for video, seg in momentos_livres(estado["clipes"], usados):
+            arq = pasta / f"quadro_{len(quadros)}.jpg"
+            arq.unlink(missing_ok=True)
+            if extrair(cfg, video, seg, arq, ("-vf", "scale=640:-2")):
+                momentos.append([video, seg])
+                quadros.append(arq)
+    else:
+        quadros = [atual]
     if not quadros:
         raise RuntimeError("Não consegui extrair quadros dos vídeos.")
-    plano = camadas.planejar(cfg, estilo, quadros, resumo(estado), item.get("texto", ""))
-    q = plano.get("quadro")
-    q = q if isinstance(q, int) and 0 <= q < len(quadros) else 0
+
+    frases = estado.get("frases_usadas", [])
+    for tentativa in (1, 2):
+        plano = camadas.planejar(cfg, estilo, quadros, resumo(estado), "; ".join(frases[-8:]))
+        nova = str(plano.get("texto", "")).strip()
+        if parte == "fundo" or nova.upper() not in [f.upper() for f in frases]:
+            break
+    else:
+        if parte == "frase":
+            raise RuntimeError("A IA repetiu uma frase já usada. Tente de novo.")
+
     numero = item.get("numero", 0) + 1
     while (pasta / f"thumbnail_{numero}.jpg").exists():
         numero += 1
     nome = f"thumbnail_{numero}"
-    camadas.montar(cfg, estilo, plano, quadros[q], AQUI / "estilo", pasta, nome)
+    quadro = pasta / f"{nome}_quadro.jpg"
+    if parte == "frase":
+        shutil.copy(atual, quadro)
+    else:
+        q = plano.get("quadro")
+        q = q if isinstance(q, int) and 0 <= q < len(quadros) else 0
+        extrair(cfg, *momentos[q], quadro)  # o escolhido, na resolução original
+        estado["fundos_usados"] = usados + [momentos[q]]
+    if parte == "fundo":
+        plano = {"texto": item.get("texto", ""), "layout": item.get("layout")}
+    elif nova:
+        estado["frases_usadas"] = (frases + [nova])[-30:]
+    camadas.montar(cfg, estilo, plano, quadro, AQUI / "estilo", pasta, nome)
     estado["itens"]["thumbnail"] = {"numero": numero, "arquivo": nome + ".jpg",
-                                    "texto": str(plano.get("texto", ""))}
+                                    "quadro": quadro.name, "texto": str(plano.get("texto", "")),
+                                    "layout": plano.get("layout")}
     salvar(pasta, estado)
 
 

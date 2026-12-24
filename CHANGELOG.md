@@ -2,6 +2,11 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.2.0 (24/12/2026)
+- Thumbnail: botões para trocar só o fundo ou só a frase; o fundo novo vem de um momento ainda não usado.
+- O fundo é extraído na resolução original do vídeo.
+- Logs do programa, pela palavra "logs" ao lado da versão.
+
 ## 1.1.0 (24/12/2026)
 - Menu de versões do projeto, com prefixo (`full`, `rec`, `short`, `mid`, `long`, `custom`), data e duração.
 - Sugestão de tempo automática, considerando todo o material, com ⟳ quando falha.
