@@ -83,3 +83,5 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
 - 24/12/2026: chat com IA só em Roteiro, Título e Descrição. O Vídeo não tem chat.
 - 24/12/2026: "Abrir no DaVinci" grava `Video Agent Suite.lua` no menu Scripts do Resolve (cria o projeto e
   importa). Experimental: não testado no Resolve.
+- 24/12/2026: tela Arquivos tem "Abrir pasta do projeto". DaVinci gratuito: o script no menu não funcionou
+  no teste do dono (motivo ainda desconhecido).

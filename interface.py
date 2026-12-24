@@ -172,6 +172,15 @@ def procurar_gimp():
     return max(achados, default=None)
 
 
+def abrir_pasta():
+    """Explorador na pasta do projeto, com o .v-project selecionado."""
+    if sys.platform != "win32":
+        raise RuntimeError("O botão funciona no Windows.")
+    arq = situacao["projeto"]
+    alvo = f'/select,"{arq}"' if arq and arq.exists() else f'"{situacao["raiz"]}"'
+    subprocess.Popen(f"explorer {alvo}")
+
+
 def ver_estado():
     pasta = situacao["pasta"]
     estado = (estudio.carregar(pasta) if pasta else None) or {}
@@ -348,6 +357,13 @@ class Pagina(BaseHTTPRequestHandler):
                     projeto.revisar(situacao["projeto"], nome)
                 else:
                     cortes.devolver_video(situacao["pasta"], nome)
+            except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/pasta" and situacao["raiz"]:
+            try:
+                abrir_pasta()
             except Exception as e:
                 situacao["erro"] = str(e)
             finally:

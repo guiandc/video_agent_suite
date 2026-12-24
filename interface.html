@@ -56,6 +56,7 @@ summary{cursor:pointer;font-weight:bold}
    <label><input type="checkbox" id="musica" checked> com música</label>
    <p><button onclick="pedir('tudo','')">Gerar tudo</button></p>
    <small id="saida"></small>
+   <p><button id="abrir_pasta">Abrir pasta do projeto</button></p>
   </div>
   <div id="aba_video">
    <button id="davinci">Abrir no DaVinci</button>
@@ -191,7 +192,7 @@ function assistir(src,reserva){tocador.onerror=()=>{if(reserva&&janela.hidden===
 function fechar(){tocador.onerror=null;janela.hidden=true;tocador.pause();tocador.removeAttribute("src")}
 janela.onclick=ev=>{if(ev.target!==tocador)fechar()};document.addEventListener("keydown",ev=>{if(ev.key=="Escape")fechar()});
 novo.onclick=()=>enviar("/videos",{});abrir_p.onclick=()=>enviar("/abrir",{});marca.onclick=()=>enviar("/fechar",{});
-davinci.onclick=abrirDavinci;abrir_gimp.onclick=()=>enviar("/gimp",{});
+davinci.onclick=abrirDavinci;abrir_pasta.onclick=()=>enviar("/pasta",{});abrir_gimp.onclick=()=>enviar("/gimp",{});
 const atualizar=async()=>{try{mostrar(await (await fetch("/estado")).json())}catch{}};
 atualizar();setInterval(atualizar,1500);
 </script>
