@@ -53,6 +53,9 @@ Entrada: pasta com vídeos. Saída: linha do tempo FCPXML para o DaVinci Resolve
   vídeos ignorados e cortes revisáveis. Projeto em `.v-project` (`agentes/projeto.py`, substitui
   `sessao.py`). Não testado no Windows.
 
+- Thumbnail em camadas (`agentes/camadas.py`, `editor.js`): o navegador desenha e salva o JPG;
+  substitui `capa.py`. Ignorados em cartões. Prévia do vídeo inteiro removida. Não testado no Windows.
+
 ## Ideias futuras
 Ver `IDEIAS.md`. Não implementar sem pedido.
 
@@ -70,3 +73,6 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
   arquivo para importar. Trechos devolvidos não são mantidos se o vídeo for gerado de novo.
 - 24/12/2026: o dono edita não só vlogs; o arquivo de projeto é `.vsession` (escolha dele).
 - 24/12/2026: arquivo de projeto `.v-project` (substitui `.vsession`); na tela se diz "projeto".
+- 24/12/2026: o dono não gostou dos controles prontos (seta etc.); quer lista de elementos em camadas,
+  editáveis com o mouse.
+- 24/12/2026: sem prévia do vídeo inteiro na tela (processamento demais); revisar no DaVinci.

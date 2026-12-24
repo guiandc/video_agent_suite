@@ -33,6 +33,8 @@ def gravar(raiz, videos, edicao=None, arq=None):
             arq = raiz / f"{base}_{n}{EXT}"
     dados = {"videos": [relativo(v, raiz) for v in videos],
              "edicao": relativo(edicao, raiz) if edicao else None}
+    if arq.exists():  # mantém o que já foi revisado
+        dados["revisados"] = json.loads(arq.read_text(encoding="utf-8")).get("revisados", [])
     parcial = arq.with_suffix(".parcial")
     parcial.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
     os.replace(parcial, arq)  # uma queda no meio não corrompe o projeto
@@ -59,6 +61,18 @@ def ler(arq):
     if edicao and not (edicao / "estado.json").is_file():
         edicao = None
     return raiz, [achar_video(raiz, v) for v in dados["videos"]], edicao
+
+
+def revisados(arq):
+    return json.loads(arq.read_text(encoding="utf-8")).get("revisados", []) if arq else []
+
+
+def revisar(arq, nome):
+    """Marca ou desmarca um vídeo ignorado como revisado."""
+    dados = json.loads(arq.read_text(encoding="utf-8"))
+    lista = dados.setdefault("revisados", [])
+    lista.remove(nome) if nome in lista else lista.append(nome)
+    arq.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def de_fora(raiz, videos):

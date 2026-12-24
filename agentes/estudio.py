@@ -2,7 +2,7 @@
 import json, shutil
 from pathlib import Path
 import esteira
-from . import capa, cortes, thumbnail
+from . import camadas, cortes, thumbnail
 from .comum import perguntar_ia
 
 AQUI = esteira.AQUI
@@ -54,11 +54,10 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
         cortes.herdar_revisados(anterior, pasta)
     # leva a thumbnail e o texto já aprovados para a pasta nova
     imagem = estado["itens"].get("thumbnail")
-    for chave in ("arquivo", "base"):
-        if imagem and imagem.get(chave) and (anterior / imagem[chave]).exists():
-            shutil.copy(anterior / imagem[chave], pasta / imagem[chave])
-    if imagem and (anterior / "fonte.ttf").exists():
-        shutil.copy(anterior / "fonte.ttf", pasta / "fonte.ttf")
+    if imagem:
+        for arq in [*anterior.glob("base_*.jpg"), anterior / "thumbnail.jpg"]:
+            if arq.exists():
+                shutil.copy(arq, pasta / arq.name)
     for tipo in TEXTOS:
         if estado["itens"].get(tipo):
             gravar_texto(pasta, tipo, estado["itens"][tipo])
@@ -102,67 +101,91 @@ def gerar_texto(pasta, tipo, pedido=""):
     salvar(pasta, estado)
 
 
-def pedidos_thumb(estado):
-    # pedidos da versão antiga eram só texto e não têm como ser reaplicados
-    return [p for p in estado["pedidos"].get("thumbnail", []) if isinstance(p, dict)]
+def elementos():
+    return sorted(p.name for p in (AQUI / "estilo" / "elementos").glob("*.png"))
 
 
-def redesenhar(pasta, estado):
-    cfg = esteira.carregar_config()
-    estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
-    item = estado["itens"]["thumbnail"]
-    pedidos = pedidos_thumb(estado)
-    plano = capa.juntar(item["plano"], [p["delta"] for p in pedidos])
-    numero = estado.get("versao", 0) + 1
-    nome = f"thumbnail_{numero}.jpg"
-    capa.desenhar(cfg, estilo, plano, pasta / item["base"], AQUI / "estilo", pasta, nome)
-    estado["versao"] = numero
-    estado["pedidos"]["thumbnail"] = pedidos
-    item.update(arquivo=nome, final=plano)
-    salvar(pasta, estado)
+def thumb_de(estado):
+    """A thumbnail em camadas; converte a do formato anterior."""
+    t = estado["itens"].get("thumbnail")
+    if t and "camadas" not in t:
+        if not t.get("base"):
+            return None
+        lista = camadas_iniciais((t.get("final") or {}).get("texto", ""))
+        t.update(camadas=lista, historico=[], versao=1, desenhada=False)
+    return t
 
 
-def gerar_thumbnail(pasta, pedido="", manual=None):
-    """Sem pedido: thumbnail nova. Com pedido ou controle manual: muda a atual."""
+def camadas_iniciais(texto):
+    lista = [{"id": 1, "tipo": "fundo", "x": 640, "y": 360, "w": 1280, "giro": 0, "visivel": True}]
+    if "logo.png" in elementos():
+        lista.append({"id": 2, "tipo": "imagem", "arquivo": "logo.png", "x": 1170, "y": 110,
+                      "w": 160, "giro": 0, "visivel": True})
+    if texto:
+        lista.append({**camadas.TEXTO_NOVO, "id": 3, "texto": texto.upper(),
+                      "tam": max(60, min(130, int(1400 / len(texto))))})
+    return lista
+
+
+def mudar(item, lista):
+    """Guarda a versão anterior para o Desfazer."""
+    if item.get("camadas") and item["camadas"] != lista:
+        item["historico"] = (item.get("historico", []) + [item["camadas"]])[-30:]
+    item["camadas"] = lista
+
+
+def gerar_thumbnail(pasta, pedido=""):
+    """Sem pedido: thumbnail nova. Com pedido: muda as camadas da atual."""
     cfg, estado = esteira.carregar_config(), carregar(pasta)
     estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
-    if Path(cfg["fonte_thumb"]).exists():
-        shutil.copy(cfg["fonte_thumb"], pasta / "fonte.ttf")
-    item = estado["itens"].get("thumbnail")
-    tem_base = item and item.get("base") and (pasta / item["base"]).exists()
-    if not tem_base or not (pedido or manual):
+    item = thumb_de(estado)
+    tem_base = item and (pasta / item["base"]).exists()
+    if not (pedido and tem_base):
         momentos = esteira.momentos_para_thumbnail(estado["clipes"])
         giro = estado.get("giro", 0) % max(1, len(momentos))
         estado["giro"] = giro + 2
         quadros = thumbnail.candidatos(cfg, momentos[giro:] + momentos[:giro], pasta)
         if not quadros:
             raise RuntimeError("Não consegui extrair quadros dos vídeos.")
-        proposto = capa.plano_novo(cfg, estilo, quadros, resumo(estado), item and item.get("final"))
+        antes = " ".join(c.get("texto", "") for c in item["camadas"]) if item else ""
+        proposto = camadas.plano_novo(cfg, estilo, quadros, resumo(estado), antes.strip())
         q = proposto.get("quadro")
         q = q if isinstance(q, int) and 0 <= q < len(quadros) else 0
-        base = f"base_{estado.get('versao', 0) + 1}.jpg"
+        item = item or {"versao": 0, "historico": []}
+        # cada fundo tem seu arquivo, para o Desfazer voltar também à imagem
+        base = f"base_{item['versao'] + 1}.jpg"
         shutil.copy(quadros[q], pasta / base)
-        logo = (AQUI / "estilo" / "elementos" / "logo.png").exists()
-        plano = capa.juntar({"texto": "", "layout": next(iter(estilo["layouts"])),
-                             "logo": {"mostrar": logo, "posicao": "superior_direito",
-                                      "tamanho": "pequeno"},
-                             "seta": {"mostrar": False, "alvo": [500, 500]}},
-                            [capa.validar(proposto, estilo)])
-        item = estado["itens"]["thumbnail"] = {"base": base, "plano": plano}
-        estado["itens"]["thumbnail"]["final"] = plano
-    if pedido or manual:
-        atual = capa.juntar(item["plano"], [p["delta"] for p in pedidos_thumb(estado)])
-        if manual:
-            delta = capa.validar(manual, estilo)
-            delta = {k: v for k, v in delta.items()
-                     if capa.juntar(atual, [{k: v}]) != atual}
-            if not delta:
-                raise RuntimeError("Nada mudou nos controles.")
-            pedido = "manual: " + json.dumps(delta, ensure_ascii=False)
-        else:
-            delta = capa.interpretar(cfg, estilo, pasta / item["base"], atual, pedido)
-        estado["pedidos"]["thumbnail"] = pedidos_thumb(estado) + [{"texto": pedido, "delta": delta}]
-    redesenhar(pasta, estado)
+        lista = camadas_iniciais(str(proposto.get("texto", ""))[:40])
+        lista[0]["arquivo"] = base
+        mudar(item, lista)
+        item.update(base=base, arquivo="thumbnail.jpg")
+        estado["itens"]["thumbnail"] = item
+    else:
+        imagem = pasta / item["arquivo"]
+        mudar(item, camadas.interpretar(
+            cfg, imagem if imagem.exists() else pasta / item["base"], item["camadas"],
+            elementos(), pedido))
+    item.update(versao=item["versao"] + 1, desenhada=False)
+    salvar(pasta, estado)
+
+
+def salvar_thumbnail(pasta, lista, jpg):
+    """A tela mandou as camadas editadas e o desenho pronto."""
+    estado = carregar(pasta)
+    item = thumb_de(estado)
+    mudar(item, lista)
+    item.update(arquivo="thumbnail.jpg", desenhada=True)
+    (pasta / "thumbnail.jpg").write_bytes(jpg)
+    salvar(pasta, estado)
+
+
+def desfazer_thumbnail(pasta):
+    estado = carregar(pasta)
+    item = thumb_de(estado)
+    if item and item.get("historico"):
+        item["camadas"] = item["historico"].pop()
+        item.update(versao=item["versao"] + 1, desenhada=False)
+        salvar(pasta, estado)
 
 
 def remover_pedido(pasta, tipo, indice):
@@ -171,5 +194,3 @@ def remover_pedido(pasta, tipo, indice):
     if 0 <= indice < len(lista):
         lista.pop(indice)
     salvar(pasta, estado)
-    if tipo == "thumbnail" and estado["itens"].get("thumbnail", {}).get("base"):
-        redesenhar(pasta, estado)  # desfaz o efeito na hora, sem IA
