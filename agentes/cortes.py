@@ -1,5 +1,5 @@
 """Guarda o que ficou fora do corte, para assistir e devolver sem usar IA."""
-import hashlib, json
+import json
 from fractions import Fraction
 from pathlib import Path
 from . import resolve
@@ -79,16 +79,6 @@ def alternar(pasta, numero):
     escrever(pasta, m)
 
 
-def renomear(pasta, movidos):
-    """Acompanha os vídeos que foram para a pasta processados."""
-    m = ler(pasta)
-    if m:
-        m["videos"] = [movidos.get(v, v) for v in m["videos"]]
-        for item in m["clipes"] + m["removidos"]:
-            item["video"] = movidos.get(item["video"], item["video"])
-        escrever(pasta, m)
-
-
 def previa(cfg, pasta, numero):
     """MP4 pequeno do trecho, que o navegador consegue tocar."""
     r = next(r for r in ler(pasta)["removidos"] if r["id"] == numero)
@@ -136,57 +126,11 @@ def quadro(cfg, pasta, numero):
     return saida
 
 
-def assinatura(*dados):
-    return hashlib.md5(json.dumps(dados, default=str).encode()).hexdigest()[:12]
-
-
-def caminho_previa(pasta, m):
-    """O nome muda quando os cortes mudam, então uma prévia velha não é reaproveitada."""
-    partes = [(c["video"], c["ini"], c["fim"]) for c in montar(m)]
-    return pasta / "previas" / f"video_{assinatura(partes, m['musicas'])}.mp4"
-
-
-def renderizar(cfg, pasta, avisar=lambda _: None):
-    """Vídeo inteiro em baixa resolução, com os cortes e a música, para assistir na tela."""
+def devolver_video(pasta, nome):
+    """Devolve ao vídeo tudo o que foi cortado de uma gravação."""
     m = ler(pasta)
-    final = caminho_previa(pasta, m)
-    if final.exists():
-        return final
-    final.parent.mkdir(exist_ok=True)
-    clipes, partes = montar(m), []
-    for n, c in enumerate(clipes, 1):
-        avisar(f"Gerando a prévia: trecho {n} de {len(clipes)}...")
-        parte = final.parent / f"parte_{assinatura(c['video'], c['ini'], c['fim'])}.mp4"
-        if not parte.exists():
-            som = c["info"]["canais"]
-            mudo = [] if som else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
-            parcial = parte.with_name("parcial_" + parte.name)
-            rodar([cfg["ffmpeg"], "-y", "-ss", f'{c["ini"]:.3f}', "-i", c["video"], *mudo,
-                   "-t", f'{c["fim"] - c["ini"]:.3f}', "-map", "0:v:0",
-                   "-map", "0:a:0" if som else "1:a:0", "-vf",
-                   "scale=854:480:force_original_aspect_ratio=decrease,"
-                   "pad=854:480:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30",
-                   "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
-                   "-c:a", "aac", "-ar", "48000", "-ac", "2", parcial])
-            parcial.replace(parte)
-        partes.append(parte)
-    lista = final.parent / "partes.txt"
-    # caminho completo: com nome relativo, o ffmpeg se perde em pastas com "#" (ex.: #1)
-    lista.write_text("".join("file '{}'\n".format(p.resolve().as_posix().replace("'", "'\\''"))
-                             for p in partes), encoding="utf-8")
-    junto = final.parent / "junto.mp4"
-    rodar([cfg["ffmpeg"], "-y", "-f", "concat", "-safe", "0", "-i", lista, "-c", "copy", junto])
-    musicas, parcial = m["musicas"], final.with_name("parcial_" + final.name)
-    if musicas:
-        entradas = [x for mu in musicas for x in ("-i", mu["arquivo"])]
-        filtros = [f"[{i}:a]adelay={int(mu['inicio'] * 1000)}:all=1[m{i}]"
-                   for i, mu in enumerate(musicas, 1)]
-        mistura = "[0:a]" + "".join(f"[m{i}]" for i in range(1, len(musicas) + 1))
-        filtros.append(f"{mistura}amix=inputs={len(musicas) + 1}:duration=first:normalize=0[a]")
-        rodar([cfg["ffmpeg"], "-y", "-i", junto, *entradas, "-filter_complex", ";".join(filtros),
-               "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac",
-               "-movflags", "+faststart", parcial])
-        parcial.replace(final)
-    else:
-        junto.replace(final)
-    return final
+    for r in m["removidos"]:
+        if Path(r["video"]).name == nome and r["id"] not in m["restaurados"]:
+            m["restaurados"].append(r["id"])
+    resolve.exportar(montar(m), m["musicas"], pasta / "timeline.fcpxml")
+    escrever(pasta, m)

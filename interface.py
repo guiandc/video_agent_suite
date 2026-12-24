@@ -1,10 +1,11 @@
 """Interface no navegador. Uso: python interface.py"""
-import json, re, subprocess, sys, threading, traceback, webbrowser
+import json, os, re, subprocess, sys, threading, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
-from agentes import cortes, estudio, projeto
+from agentes import cortes, davinci, estudio, projeto, tempo
+from agentes.comum import info_video, rodar
 
 AQUI = Path(__file__).resolve().parent
 PORTA = 8765
@@ -55,26 +56,26 @@ def incompleta():
 def executar(dados):
     acao, pedido = dados["acao"], dados.get("pedido", "").strip()
     try:
-        if acao == "previa":
-            situacao["ocupado"], situacao["etapa"] = "Gerando a prévia...", "previa"
-            cortes.renderizar(esteira.carregar_config(), situacao["pasta"],
-                              lambda t: situacao.update(ocupado=t))
         if acao in ("video", "tudo"):
             situacao["ocupado"] = "Montando o vídeo (pode demorar)..."
             situacao["etapa"] = "analise"
             anotar()  # antes de processar, para poder retomar se parar no meio
+            alvo = projeto.alvo(situacao["projeto"])
+            alvo = alvo * 60 if alvo and alvo * 60 < total_selecionado() else None
             situacao["pasta"] = estudio.gerar_video(situacao["videos"], pedido,
                                                     dados.get("musica", True), situacao["pasta"],
-                                                    lambda e: situacao.update(etapa=e))
-            situacao["videos"] = estudio.carregar(situacao["pasta"])["videos"]  # foram movidos
+                                                    lambda e: situacao.update(etapa=e), alvo)
             anotar()
+            try:
+                sugerir_tempos(situacao["pasta"])
+            except Exception:  # sem sugestão o vídeo continua valendo
+                traceback.print_exc()
         nomes = {"titulo": "título", "descricao": "descrição", "thumbnail": "thumbnail"}
         for item in (list(nomes) if acao == "tudo" else [acao] if acao in nomes else []):
             situacao["ocupado"] = f"Gerando {nomes[item]}..."
             situacao["etapa"] = item
             if item == "thumbnail":
-                estudio.gerar_thumbnail(situacao["pasta"], "" if acao == "tudo" else pedido,
-                                        dados.get("manual"))
+                estudio.gerar_thumbnail(situacao["pasta"])
             else:
                 estudio.gerar_texto(situacao["pasta"], item, "" if acao == "tudo" else pedido)
     except Exception as e:
@@ -86,7 +87,7 @@ def executar(dados):
 
 
 def abrir_davinci(pasta):
-    """O DaVinci gratuito não aceita comandos de fora: abre o programa e mostra o arquivo."""
+    """Grava o script do projeto no menu do DaVinci e abre o programa."""
     xml = pasta / "timeline.fcpxml"
     if sys.platform != "win32" or not xml.exists():
         raise RuntimeError("Gere o vídeo primeiro (o botão funciona no Windows).")
@@ -95,25 +96,108 @@ def abrir_davinci(pasta):
     abertos = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Resolve.exe"],
                              capture_output=True).stdout
     if b"Resolve.exe" not in abertos and exe.exists():
+        davinci.instalar(pasta)
         subprocess.Popen([str(exe)], cwd=exe.parent)
-    subprocess.Popen(f'explorer /select,"{xml}"')
+    else:
+        davinci.instalar(pasta)
     if not exe.exists():
         raise RuntimeError('Não achei o DaVinci. Informe o caminho em "resolve_exe" no config.json.')
 
 
+def ignorados(m):
+    """Vídeos fora do projeto e vídeos sem nenhum trecho no resultado."""
+    raiz = situacao["raiz"]
+    lista = [(n, True) for n in projeto.de_fora(raiz, situacao["videos"])] if raiz else []
+    if m:
+        usados = {c["video"] for c in cortes.montar(m)}
+        lista += [(projeto.relativo(v, raiz), False) for v in m["videos"] if v not in usados]
+    vistos = projeto.revisados(situacao["projeto"])
+    return [{"nome": n, "fora": fora, "revisado": Path(n).name in vistos} for n, fora in lista]
+
+
 def ver_video(pasta):
-    """Cortes, vídeos ignorados e se há prévia pronta."""
     m = cortes.ler(pasta) if pasta else None
-    lista, sem_trecho, previa = None, [], ""
+    lista = None
     if m:
         lista = [{"id": r["id"], "video": Path(r["video"]).name, "ini": r["ini"], "fim": r["fim"],
                   "texto": r["texto"], "motivo": r["motivo"], "voltou": r["id"] in m["restaurados"],
                   "revisado": r["id"] in m.get("revisados", [])} for r in m["removidos"]]
-        usados = {c["video"] for c in cortes.montar(m)}
-        sem_trecho = [Path(v).name for v in m["videos"] if v not in usados]
-        arq = cortes.caminho_previa(pasta, m)
-        previa = arq.name if arq.exists() else ""
-    return {"cortes": lista, "sem_trecho": sem_trecho, "previa": previa}
+    return {"cortes": lista, "ignorados": ignorados(m)}
+
+
+DURACOES = {}  # (caminho, tamanho) -> segundos, para não chamar o ffprobe a cada atualização
+
+
+def total_selecionado():
+    total = 0
+    for v in situacao["videos"]:
+        p = Path(v)
+        if not p.is_file():
+            continue
+        chave = (v, p.stat().st_size)
+        if chave not in DURACOES:
+            try:
+                DURACOES[chave] = info_video(esteira.carregar_config(), v)["duracao"]
+            except Exception:
+                traceback.print_exc()
+                DURACOES[chave] = 0
+        total += DURACOES[chave]
+    return total
+
+
+def ver_tempo(pasta, estado):
+    total = total_selecionado()
+    m = cortes.ler(pasta) if pasta else None
+    return {"total": total, "alvo": projeto.alvo(situacao["projeto"]),
+            "atual": sum(c["fim"] - c["ini"] for c in cortes.montar(m)) if m else 0,
+            "opcoes": tempo.opcoes(total, estado.get("tempos"))}
+
+
+def sugerir_tempos(pasta):
+    cfg, estado = esteira.carregar_config(), estudio.carregar(pasta)
+    roteiro = pasta / "roteiro.md"
+    estado["tempos"] = tempo.sugerir(
+        cfg, total_selecionado(), roteiro.read_text(encoding="utf-8") if roteiro.exists() else "",
+        estudio.resumo(estado))
+    estudio.salvar(pasta, estado)
+
+
+def arquivos():
+    """Todos os vídeos da pasta, dizendo quais entram no processamento."""
+    raiz = situacao["raiz"]
+    if not raiz:
+        return []
+    lista = [(projeto.relativo(v, raiz), True) for v in situacao["videos"]]
+    lista += [(n, False) for n in projeto.de_fora(raiz, situacao["videos"])]
+    estado = estudio.carregar(situacao["pasta"]) if situacao["pasta"] else None
+    feitos = projeto.nomes(estado["videos"]) if estado else set()
+    return [{"nome": n, "incluido": dentro, "processado": Path(n).name in feitos}
+            for n, dentro in sorted(lista, key=lambda x: Path(x[0]).name.lower())]
+
+
+def escolher_arquivo(nome, incluir):
+    """Põe ou tira um vídeo do processamento. Nenhum arquivo é apagado nem movido."""
+    atual = next((a for a in arquivos() if a["nome"] == nome), None)
+    if not atual or atual["incluido"] == incluir:
+        return
+    raiz = situacao["raiz"]
+    if incluir:
+        situacao["videos"] = situacao["videos"] + [str(raiz / nome)]
+    else:
+        restantes = [v for v in situacao["videos"] if Path(v).name != Path(nome).name]
+        if not restantes:
+            raise RuntimeError("O projeto precisa de pelo menos um vídeo.")
+        situacao["videos"] = restantes
+    if situacao["projeto"]:
+        anotar()
+
+
+def ignorado(consulta):
+    """Caminho de um vídeo da pasta do projeto (só aceita os que aparecem na tela)."""
+    nome = parse_qs(consulta).get("n", [""])[0]
+    if nome not in [a["nome"] for a in arquivos()]:
+        raise RuntimeError("Vídeo desconhecido.")
+    return situacao["raiz"] / nome
 
 
 def etapas(estado):
@@ -128,19 +212,47 @@ def etapas(estado):
         res.update(video="rodando",
                    roteiro={"analise": "pendente", "roteiro": "rodando", "montagem": "feito"}[agora],
                    relatorio="rodando" if agora == "montagem" else "pendente")
-    elif agora == "previa":
-        res["video"] = "rodando"
     for item in ("titulo", "descricao", "thumbnail"):
         res[item] = "rodando" if agora == item else \
             "feito" if estado.get("itens", {}).get(item) else "pendente"
     return res
 
 
-def layouts():
-    try:
-        return list(json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))["layouts"])
-    except OSError:
-        return []
+def data_thumb(pasta, estado):
+    """Muda quando o JPG é exportado de novo pelo GIMP, e a tela recarrega."""
+    item = estado.get("itens", {}).get("thumbnail")
+    arq = pasta / item["arquivo"] if item else None
+    return arq.stat().st_mtime if arq and arq.exists() else 0
+
+
+def abrir_gimp(pasta):
+    item = (estudio.carregar(pasta) or {}).get("itens", {}).get("thumbnail") or {}
+    ora = pasta / Path(item.get("arquivo", "x")).with_suffix(".ora").name
+    if not ora.exists():
+        raise RuntimeError("Gere a thumbnail de novo (⟳) para criar o arquivo do GIMP.")
+    exe = esteira.carregar_config().get("gimp_exe") or procurar_gimp()
+    if not exe or not Path(exe).is_file():
+        raise RuntimeError('Não achei o GIMP. Instale-o ou informe "gimp_exe" no config.json.')
+    subprocess.Popen([str(exe), str(ora)])
+
+
+def procurar_gimp():
+    pastas = [os.environ.get("ProgramFiles"), os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs")]
+    achados = [p for base in pastas if base for p in Path(base).glob("GIMP*/bin/gimp-[0-9]*.exe")
+               if "console" not in p.name]
+    return max(achados, default=None)
+
+
+def abrir_pasta():
+    """Explorador na pasta do projeto, com o .v-project selecionado."""
+    if sys.platform != "win32":
+        raise RuntimeError("O botão funciona no Windows.")
+    arq = situacao["projeto"]
+    alvo = f'/select,"{arq}"' if arq and arq.exists() else f'"{situacao["raiz"]}"'
+    subprocess.Popen(f"explorer {alvo}")
+
+
+VERSAO = (AQUI / "VERSAO").read_text(encoding="utf-8").strip()
 
 
 def ver_estado():
@@ -148,13 +260,13 @@ def ver_estado():
     estado = (estudio.carregar(pasta) if pasta else None) or {}
     roteiro = pasta / "roteiro.md" if pasta else None
     relatorio = pasta / "relatorio.md" if pasta else None
-    raiz = situacao["raiz"]
     return {**ver_video(pasta), "etapas": etapas(estado),
             "projeto": situacao["projeto"].name if situacao["projeto"] else "",
             "incompleta": incompleta() and not situacao["ocupado"],
-            "fora": projeto.de_fora(raiz, situacao["videos"]) if raiz else [],
+            "thumb_data": data_thumb(pasta, estado), "arquivos": arquivos(),
+            "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "tempo": ver_tempo(pasta, estado),
             "ocupado": situacao["ocupado"], "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
-            "layouts": layouts(), "pasta": str(pasta or ""), "itens": estado.get("itens", {}),
+            "pasta": str(pasta or ""), "itens": estado.get("itens", {}),
             "pedidos": estado.get("pedidos", {}),
             "roteiro": roteiro.read_text(encoding="utf-8") if roteiro and roteiro.exists() else "",
             "relatorio": relatorio.read_text(encoding="utf-8") if relatorio and relatorio.exists() else ""}
@@ -186,6 +298,52 @@ class Pagina(BaseHTTPRequestHandler):
         except ConnectionError:  # o navegador desistiu do pedaço do vídeo
             pass
 
+    def transmitir(self, arq):
+        """Manda um vídeo grande aos pedaços, sem carregar tudo na memória."""
+        total = arq.stat().st_size
+        r = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+        ini = int(r[1]) if r else 0
+        fim = min(int(r[2] or total - 1) if r else total - 1, total - 1)
+        self.send_response(206 if r else 200)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(fim - ini + 1))
+        if r:
+            self.send_header("Content-Range", f"bytes {ini}-{fim}/{total}")
+        self.end_headers()
+        try:
+            with arq.open("rb") as f:
+                f.seek(ini)
+                resta = fim - ini + 1
+                while resta > 0 and (bloco := f.read(min(resta, 1 << 20))):
+                    self.wfile.write(bloco)
+                    resta -= len(bloco)
+        except ConnectionError:
+            pass
+
+    def midia(self):
+        """Vídeos ignorados."""
+        url = urlsplit(self.path)
+        partes = [unquote(p) for p in url.path.split("/")[1:]]
+        cfg = esteira.carregar_config()
+        if partes[0] in ("ign_quadro", "ign_video", "ign_leve"):
+            video = ignorado(url.query)
+            if partes[0] == "ign_video":
+                return self.transmitir(video)
+            pasta = situacao["raiz"] / "edicao" / "previas"
+            pasta.mkdir(parents=True, exist_ok=True)
+            leve = partes[0] == "ign_leve"
+            saida = pasta / f"{video.stem}_{video.stat().st_size}.{'mp4' if leve else 'jpg'}"
+            if not saida.exists():
+                parcial = saida.with_name("parcial_" + saida.name)
+                opcoes = ["-vf", "scale=-2:480", "-c:v", "libx264", "-preset", "veryfast",
+                          "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2"] if leve \
+                    else ["-vf", "thumbnail,scale=-2:180", "-frames:v", "1"]
+                rodar([cfg["ffmpeg"], "-y", "-i", video, *opcoes, parcial])
+                parcial.replace(saida)
+            return self.transmitir(saida) if leve else self.responder(saida.read_bytes(), "image/jpeg")
+        self.responder({}, codigo=404)
+
     def local(self):  # só aceita o próprio computador
         return self.headers.get("Host") in (f"127.0.0.1:{PORTA}", f"localhost:{PORTA}")
 
@@ -207,11 +365,12 @@ class Pagina(BaseHTTPRequestHandler):
                 return self.responder(arq.read_bytes(), "image/jpeg")
             except Exception:
                 traceback.print_exc()
-        if self.path.startswith("/video-previa") and situacao["pasta"]:
-            m = cortes.ler(situacao["pasta"])
-            arq = cortes.caminho_previa(situacao["pasta"], m) if m else None
-            if arq and arq.exists():
-                return self.responder(arq.read_bytes(), "video/mp4")
+        if self.path.startswith("/ign_"):
+            try:
+                return self.midia()
+            except Exception:
+                traceback.print_exc()
+                return self.responder({}, codigo=404)
         if self.path.startswith("/previa/") and situacao["pasta"]:
             try:
                 arq = cortes.previa(esteira.carregar_config(), situacao["pasta"],
@@ -266,6 +425,52 @@ class Pagina(BaseHTTPRequestHandler):
             else:
                 situacao["erro"] = "Marque ao menos um vídeo."
                 trava.release()
+        elif self.path in ("/ign_revisar", "/ign_adicionar") and situacao["projeto"]:
+            try:
+                nome = Path(dados["nome"]).name
+                if self.path == "/ign_revisar":
+                    projeto.revisar(situacao["projeto"], nome)
+                else:
+                    cortes.devolver_video(situacao["pasta"], nome)
+            except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/pasta" and situacao["raiz"]:
+            try:
+                abrir_pasta()
+            except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/incluir" and situacao["raiz"]:
+            try:
+                escolher_arquivo(dados["nome"], bool(dados["incluir"]))
+            except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/alvo" and situacao["raiz"]:
+            try:
+                minutos = dados.get("minutos")
+                if minutos is not None:
+                    minutos, total = round(float(minutos), 1), total_selecionado() / 60
+                    if not 0.5 <= minutos < total:
+                        raise RuntimeError(f"Escolha entre 0,5 min e menos que o material ({total:.1f} min).")
+                anotar()
+                projeto.escolher_alvo(situacao["projeto"], minutos)
+            except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/sugerir" and situacao["pasta"]:
+            try:
+                sugerir_tempos(situacao["pasta"])
+            except Exception as e:
+                traceback.print_exc()
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
         elif self.path == "/remover" and situacao["pasta"]:
             try:
                 estudio.remover_pedido(situacao["pasta"], dados["tipo"], int(dados["indice"]))
@@ -276,12 +481,14 @@ class Pagina(BaseHTTPRequestHandler):
         elif self.path == "/fechar":
             situacao.update(pasta=None, videos=[], raiz=None, projeto=None)
             trava.release()
-        elif self.path in ("/cortes", "/revisado", "/davinci") and situacao["pasta"]:
+        elif self.path in ("/cortes", "/revisado", "/davinci", "/gimp") and situacao["pasta"]:
             try:
                 if self.path == "/cortes":
                     cortes.alternar(situacao["pasta"], int(dados["id"]))
                 elif self.path == "/revisado":
                     cortes.revisar(situacao["pasta"], int(dados["id"]))
+                elif self.path == "/gimp":
+                    abrir_gimp(situacao["pasta"])
                 else:
                     abrir_davinci(situacao["pasta"])
             except Exception as e:

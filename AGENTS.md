@@ -53,6 +53,12 @@ Entrada: pasta com vídeos. Saída: linha do tempo FCPXML para o DaVinci Resolve
   vídeos ignorados e cortes revisáveis. Projeto em `.v-project` (`agentes/projeto.py`, substitui
   `sessao.py`). Não testado no Windows.
 
+- Thumbnail em camadas (`agentes/camadas.py`, `editor.js`): o navegador desenha e salva o JPG;
+  substituía `capa.py`. Ignorados em cartões. Prévia do vídeo inteiro removida. Não testado no Windows.
+
+- Editor de thumbnail e `editor.js` removidos: `agentes/camadas.py` grava `thumbnail_N.ora` em camadas
+  para o botão "Abrir no GIMP". Não testado no GIMP nem no Windows.
+
 ## Ideias futuras
 Ver `IDEIAS.md`. Não implementar sem pedido.
 
@@ -70,3 +76,22 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
   arquivo para importar. Trechos devolvidos não são mantidos se o vídeo for gerado de novo.
 - 24/12/2026: o dono edita não só vlogs; o arquivo de projeto é `.vsession` (escolha dele).
 - 24/12/2026: arquivo de projeto `.v-project` (substitui `.vsession`); na tela se diz "projeto".
+- 24/12/2026: o dono não gostou dos controles prontos (seta etc.); quer lista de elementos em camadas,
+  editáveis com o mouse.
+- 24/12/2026: sem prévia do vídeo inteiro na tela (processamento demais); revisar no DaVinci.
+- 24/12/2026: thumbnail é finalizada no GIMP (como o vídeo no DaVinci); a interface só gera e refaz.
+- 24/12/2026: chat com IA só em Roteiro, Título e Descrição. O Vídeo não tem chat.
+- 24/12/2026: "Abrir no DaVinci" grava `Video Agent Suite.lua` no menu Scripts do Resolve (cria o projeto e
+  importa). Experimental: não testado no Resolve.
+- 24/12/2026: tela Arquivos tem "Abrir pasta do projeto". DaVinci gratuito: o script no menu não funcionou
+  no teste do dono (motivo ainda desconhecido).
+- 24/12/2026: Arquivos mostra cartões com prévia e seleção; o botão é "Processar". Ações da plataforma (abrir
+  pasta) não se parecem com botões comuns: ficam no rodapé do menu.
+- 24/12/2026: duração do vídeo é um alvo único aproximado (±10%), sem cortar frase no meio
+  (`agentes/tempo.py`). Faixas sugeridas pelo Claude: curto 3–6, médio 8–12, longo 15–25 min; só
+  aparecem se o material passar do mínimo em 25%. Proposta a confirmar com o dono.
+- 24/12/2026: os vídeos brutos ficam na raiz (substitui a regra de `processados/`; pastas antigas
+  continuam sendo lidas).
+- 24/12/2026: **toda mudança de código gera versão nova.** Atualizar `VERSAO` e `CHANGELOG.md`
+  (correção: 0.0.1; função nova: 0.1.0), terminar o assunto do commit e o título do PR com `(vX.Y.Z)`
+  e criar a tag `vX.Y.Z`.

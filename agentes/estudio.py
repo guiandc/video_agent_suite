@@ -2,7 +2,7 @@
 import json, shutil
 from pathlib import Path
 import esteira
-from . import capa, cortes, thumbnail
+from . import camadas, cortes, thumbnail
 from .comum import perguntar_ia
 
 AQUI = esteira.AQUI
@@ -34,10 +34,11 @@ def ultimo_projeto(videos):
     return None
 
 
-def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=None):
+def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=None, alvo_seg=None):
     cfg = esteira.carregar_config()
     if progresso:
         cfg["progresso"] = progresso
+    cfg["alvo_seg"] = alvo_seg
     videos = [str(Path(v).resolve()) for v in videos]
     origem = esteira.raiz(videos)
     # ao acrescentar vídeos, o projeto continua: leva pedidos, textos e thumbnail
@@ -54,21 +55,13 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
         cortes.herdar_revisados(anterior, pasta)
     # leva a thumbnail e o texto já aprovados para a pasta nova
     imagem = estado["itens"].get("thumbnail")
-    for chave in ("arquivo", "base"):
-        if imagem and imagem.get(chave) and (anterior / imagem[chave]).exists():
-            shutil.copy(anterior / imagem[chave], pasta / imagem[chave])
-    if imagem and (anterior / "fonte.ttf").exists():
-        shutil.copy(anterior / "fonte.ttf", pasta / "fonte.ttf")
+    if imagem:
+        for arq in anterior.glob("thumbnail*.*"):
+            shutil.copy(arq, pasta / arq.name)
     for tipo in TEXTOS:
         if estado["itens"].get(tipo):
             gravar_texto(pasta, tipo, estado["itens"][tipo])
-    movidos = esteira.arquivar(videos)
-    if movidos:
-        cortes.renomear(pasta, movidos)
-        for c in estado["clipes"]:
-            c["video"] = movidos.get(c["video"], c["video"])
-        estado.pop("momentos", None)
-    estado["videos"] = [movidos.get(v, v) for v in videos]
+    estado["videos"] = videos
     salvar(pasta, estado)
     return pasta
 
@@ -102,67 +95,28 @@ def gerar_texto(pasta, tipo, pedido=""):
     salvar(pasta, estado)
 
 
-def pedidos_thumb(estado):
-    # pedidos da versão antiga eram só texto e não têm como ser reaplicados
-    return [p for p in estado["pedidos"].get("thumbnail", []) if isinstance(p, dict)]
-
-
-def redesenhar(pasta, estado):
-    cfg = esteira.carregar_config()
-    estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
-    item = estado["itens"]["thumbnail"]
-    pedidos = pedidos_thumb(estado)
-    plano = capa.juntar(item["plano"], [p["delta"] for p in pedidos])
-    numero = estado.get("versao", 0) + 1
-    nome = f"thumbnail_{numero}.jpg"
-    capa.desenhar(cfg, estilo, plano, pasta / item["base"], AQUI / "estilo", pasta, nome)
-    estado["versao"] = numero
-    estado["pedidos"]["thumbnail"] = pedidos
-    item.update(arquivo=nome, final=plano)
-    salvar(pasta, estado)
-
-
-def gerar_thumbnail(pasta, pedido="", manual=None):
-    """Sem pedido: thumbnail nova. Com pedido ou controle manual: muda a atual."""
+def gerar_thumbnail(pasta):
+    """Cada geração tem número próprio, para nunca apagar o que foi editado no GIMP."""
     cfg, estado = esteira.carregar_config(), carregar(pasta)
     estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
-    if Path(cfg["fonte_thumb"]).exists():
-        shutil.copy(cfg["fonte_thumb"], pasta / "fonte.ttf")
-    item = estado["itens"].get("thumbnail")
-    tem_base = item and item.get("base") and (pasta / item["base"]).exists()
-    if not tem_base or not (pedido or manual):
-        momentos = esteira.momentos_para_thumbnail(estado["clipes"])
-        giro = estado.get("giro", 0) % max(1, len(momentos))
-        estado["giro"] = giro + 2
-        quadros = thumbnail.candidatos(cfg, momentos[giro:] + momentos[:giro], pasta)
-        if not quadros:
-            raise RuntimeError("Não consegui extrair quadros dos vídeos.")
-        proposto = capa.plano_novo(cfg, estilo, quadros, resumo(estado), item and item.get("final"))
-        q = proposto.get("quadro")
-        q = q if isinstance(q, int) and 0 <= q < len(quadros) else 0
-        base = f"base_{estado.get('versao', 0) + 1}.jpg"
-        shutil.copy(quadros[q], pasta / base)
-        logo = (AQUI / "estilo" / "elementos" / "logo.png").exists()
-        plano = capa.juntar({"texto": "", "layout": next(iter(estilo["layouts"])),
-                             "logo": {"mostrar": logo, "posicao": "superior_direito",
-                                      "tamanho": "pequeno"},
-                             "seta": {"mostrar": False, "alvo": [500, 500]}},
-                            [capa.validar(proposto, estilo)])
-        item = estado["itens"]["thumbnail"] = {"base": base, "plano": plano}
-        estado["itens"]["thumbnail"]["final"] = plano
-    if pedido or manual:
-        atual = capa.juntar(item["plano"], [p["delta"] for p in pedidos_thumb(estado)])
-        if manual:
-            delta = capa.validar(manual, estilo)
-            delta = {k: v for k, v in delta.items()
-                     if capa.juntar(atual, [{k: v}]) != atual}
-            if not delta:
-                raise RuntimeError("Nada mudou nos controles.")
-            pedido = "manual: " + json.dumps(delta, ensure_ascii=False)
-        else:
-            delta = capa.interpretar(cfg, estilo, pasta / item["base"], atual, pedido)
-        estado["pedidos"]["thumbnail"] = pedidos_thumb(estado) + [{"texto": pedido, "delta": delta}]
-    redesenhar(pasta, estado)
+    item = estado["itens"].get("thumbnail") or {}
+    momentos = esteira.momentos_para_thumbnail(estado["clipes"])
+    giro = estado.get("giro", 0) % max(1, len(momentos))
+    estado["giro"] = giro + 2
+    quadros = thumbnail.candidatos(cfg, momentos[giro:] + momentos[:giro], pasta)
+    if not quadros:
+        raise RuntimeError("Não consegui extrair quadros dos vídeos.")
+    plano = camadas.planejar(cfg, estilo, quadros, resumo(estado), item.get("texto", ""))
+    q = plano.get("quadro")
+    q = q if isinstance(q, int) and 0 <= q < len(quadros) else 0
+    numero = item.get("numero", 0) + 1
+    while (pasta / f"thumbnail_{numero}.jpg").exists():
+        numero += 1
+    nome = f"thumbnail_{numero}"
+    camadas.montar(cfg, estilo, plano, quadros[q], AQUI / "estilo", pasta, nome)
+    estado["itens"]["thumbnail"] = {"numero": numero, "arquivo": nome + ".jpg",
+                                    "texto": str(plano.get("texto", ""))}
+    salvar(pasta, estado)
 
 
 def remover_pedido(pasta, tipo, indice):
@@ -171,5 +125,3 @@ def remover_pedido(pasta, tipo, indice):
     if 0 <= indice < len(lista):
         lista.pop(indice)
     salvar(pasta, estado)
-    if tipo == "thumbnail" and estado["itens"].get("thumbnail", {}).get("base"):
-        redesenhar(pasta, estado)  # desfaz o efeito na hora, sem IA

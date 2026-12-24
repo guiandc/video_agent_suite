@@ -76,5 +76,5 @@ refactor: Melhorias no código sem alteração de funcionalidade.
 docs: Atualizações na documentação.
 ## Interface
 Dê dois cliques em `interface.bat`. Selecione os vídeos (Ctrl+clique), clique em "Gerar tudo" e peça ajustes
-em cada item. Os vídeos vão para `processados/`, dentro da própria pasta,
+em cada item. Os vídeos continuam onde estão,
 e o resultado fica em `edicao/`; importe o `timeline.fcpxml` no DaVinci Resolve.
