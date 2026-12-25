@@ -189,29 +189,40 @@ def assunto(estado):
     return (f"TÍTULO: {titulo}\n" if titulo else "") + "VÍDEO:\n" + "\n".join(partes[::passo])[:4500]
 
 
-def gerar_thumbnail(pasta):
-    """Fundo e frase novos. Cada geração tem número próprio, para nunca apagar o que foi
+def gerar_thumbnail(pasta, momento=None):
+    """Sem momento: fundo e frase novos. Com (vídeo, segundos): o dono escolheu o quadro e a
+    frase atual é mantida. Cada geração tem número próprio, para nunca apagar o que foi
     editado no GIMP."""
     with tempfile.TemporaryDirectory() as temp:  # os quadros de trabalho somem no fim
-        _gerar_thumbnail(pasta, Path(temp))
+        _gerar_thumbnail(pasta, Path(temp), momento)
 
 
-def _gerar_thumbnail(pasta, temp):
+def _gerar_thumbnail(pasta, temp, momento):
     cfg, estado = esteira.carregar_config(), carregar(pasta)
     estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
     item = estado["itens"].get("thumbnail") or {}
-    opcoes, usados = quadros_para_escolher(cfg, estado, temp)
-    if not opcoes:
-        raise RuntimeError("Não consegui extrair quadros dos vídeos.")
-    sobre = assunto(estado)
-    plano = camadas.escolher_quadro(cfg, estilo, [q["arq"] for q in opcoes], sobre)
-    q = plano.get("quadro")
-    escolhido = opcoes[q if isinstance(q, int) and 0 <= q < len(opcoes) else 0]
-    print(f"Fundo escolhido em {escolhido['momento'][1]} s: {plano.get('motivo', '')}")
     frases = estado.get("frases_usadas", [])
-    if item.get("texto") and item["texto"] not in frases:
-        frases = frases + [item["texto"]]
-    plano["texto"] = camadas.criar_frase(cfg, estilo, sobre, frases)
+    if momento:
+        usados = estado.get("fundos_usados", [])
+        amostra = temp / "amostra.jpg"
+        if not extrair(cfg, *momento, amostra, ("-vf", "scale=768:-2")):
+            raise RuntimeError("Não consegui extrair esse quadro. Escolha um pouco antes.")
+        escolhido = {"momento": list(momento), "mini": medir(cfg, amostra)[2]}
+        plano = {"texto": item.get("texto"), "layout": item.get("layout")}
+        if not plano["texto"]:
+            plano["texto"] = camadas.criar_frase(cfg, estilo, assunto(estado), frases)
+    else:
+        opcoes, usados = quadros_para_escolher(cfg, estado, temp)
+        if not opcoes:
+            raise RuntimeError("Não consegui extrair quadros dos vídeos.")
+        sobre = assunto(estado)
+        plano = camadas.escolher_quadro(cfg, estilo, [q["arq"] for q in opcoes], sobre)
+        q = plano.get("quadro")
+        escolhido = opcoes[q if isinstance(q, int) and 0 <= q < len(opcoes) else 0]
+        print(f"Fundo escolhido em {escolhido['momento'][1]} s: {plano.get('motivo', '')}")
+        if item.get("texto") and item["texto"] not in frases:
+            frases = frases + [item["texto"]]
+        plano["texto"] = camadas.criar_frase(cfg, estilo, sobre, frases)
 
     numero = item.get("numero", 0) + 1
     while (caminhos.thumbs(pasta) / f"thumbnail_{numero}.jpg").exists():
@@ -222,7 +233,7 @@ def _gerar_thumbnail(pasta, temp):
     camadas.montar(cfg, estilo, plano, quadro, AQUI / "estilo", pasta, nome)
     estado["fundos_usados"] = usados + [escolhido["momento"]]
     estado["fundos_vistos"] = (estado.get("fundos_vistos", []) + [escolhido["mini"]])[-40:]
-    estado["frases_usadas"] = (frases + [plano["texto"]])[-30:]
+    estado["frases_usadas"] = list(dict.fromkeys(frases + [plano["texto"]]))[-30:]
     estado["itens"]["thumbnail"] = {"numero": numero, "arquivo": nome + ".jpg",
                                     "texto": plano["texto"],
                                     "layout": plano.get("layout")}

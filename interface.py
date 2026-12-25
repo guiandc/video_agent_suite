@@ -1,11 +1,11 @@
 """Interface no navegador. Uso: python interface.py"""
-import json, os, re, subprocess, sys, threading, time, traceback, webbrowser
+import json, os, re, subprocess, sys, tempfile, threading, time, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
 from agentes import cortes, davinci, estudio, projeto, registro, tempo, versoes
-from agentes import caminhos, legendas, publicacao
+from agentes import caminhos, legendas, publicacao, tira
 from agentes.comum import info_video, rodar
 
 AQUI = Path(__file__).resolve().parent
@@ -105,7 +105,11 @@ def executar(dados):
                                    refazer=acao == "legendas"
                                    and bool(ver_legendas(situacao["pasta"])["en"]))
                 elif item == "thumbnail":
-                    estudio.gerar_thumbnail(situacao["pasta"])
+                    momento = dados.get("momento")
+                    if momento:
+                        momento = (brutos(situacao["pasta"])[int(momento[0])],
+                                   max(0.0, float(momento[1])))
+                    estudio.gerar_thumbnail(situacao["pasta"], momento)
                 else:
                     estudio.gerar_texto(situacao["pasta"], item,
                                         "" if acao == "publicar" else pedido)
@@ -367,6 +371,18 @@ def itens_da_tela(estado):
     return itens
 
 
+def brutos(pasta):
+    """Os vídeos brutos da versão, na ordem da linha do tempo da thumbnail."""
+    videos = (estudio.carregar(pasta) or {}).get("videos", [])
+    return [projeto.achar_video(situacao["raiz"], Path(v).name)
+            for v in sorted(videos, key=lambda v: Path(v).name.lower())]
+
+
+def miniaturas(pasta):
+    return tira.preparar(esteira.carregar_config(), brutos(pasta),
+                         situacao["raiz"] / "edicao" / "_sistema" / "miniaturas")
+
+
 def ver_estado():
     pasta = situacao["pasta"]
     estado = (estudio.carregar(pasta) if pasta else None) or {}
@@ -436,6 +452,29 @@ class Pagina(BaseHTTPRequestHandler):
         except ConnectionError:
             pass
 
+    def linha_do_tempo(self):
+        url = urlsplit(self.path)
+        q = {k: v[0] for k, v in parse_qs(url.query).items()}
+        pasta = situacao["pasta"]
+        if url.path == "/momento":  # o quadro exato, grande
+            video = brutos(pasta)[int(q["v"])]
+            cfg = esteira.carregar_config()
+            with tempfile.TemporaryDirectory() as temp:
+                arq = Path(temp) / "momento.jpg"
+                if estudio.extrair(cfg, video, max(0.0, float(q["t"])), arq,
+                                   ("-vf", "scale=1280:-2")):
+                    return self.responder(arq.read_bytes(), "image/jpeg")
+            return self.responder({}, codigo=404)
+        t = miniaturas(pasta)
+        if url.path == "/tira":
+            return self.responder({"passo": t["passo"], "pronto": t["pronto"], "erro": t["erro"],
+                                   "videos": [{k: v[k] for k in ("nome", "duracao", "n")}
+                                              for v in t["videos"]]})
+        arq = Path(t["videos"][int(q["v"])]["pasta"]) / f"{int(q['n']):05d}.jpg"
+        if arq.is_file():
+            return self.responder(arq.read_bytes(), "image/jpeg")
+        self.responder({}, codigo=404)
+
     def midia(self):
         """Vídeos ignorados."""
         url = urlsplit(self.path)
@@ -475,6 +514,12 @@ class Pagina(BaseHTTPRequestHandler):
             arq = caminhos.thumbs(situacao["pasta"]) / Path(unquote(self.path.split("?")[0])).name
             if arq.suffix == ".jpg" and arq.exists():
                 return self.responder(arq.read_bytes(), "image/jpeg")
+        if self.path.split("?")[0] in ("/tira", "/mini", "/momento") and situacao["pasta"]:
+            try:
+                return self.linha_do_tempo()
+            except Exception as e:
+                traceback.print_exc()
+                return self.responder({"erro": str(e), "pronto": False, "videos": []})
         if self.path.startswith("/quadro/") and situacao["pasta"]:
             try:
                 arq = cortes.quadro(esteira.carregar_config(), situacao["pasta"],
