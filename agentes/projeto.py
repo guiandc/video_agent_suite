@@ -35,11 +35,22 @@ def gravar(raiz, videos, edicao=None, arq=None):
              "edicao": relativo(edicao, raiz) if edicao else None}
     if arq.exists():  # mantém o que já foi revisado
         antes = json.loads(arq.read_text(encoding="utf-8"))
-        dados.update({k: antes[k] for k in ("revisados", "alvo", "tipo", "finais") if k in antes})
-    parcial = arq.with_suffix(".parcial")
-    parcial.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(parcial, arq)  # uma queda no meio não corrompe o projeto
+        dados.update({k: antes[k] for k in ("revisados", "alvo", "tipo", "finais", "giros") if k in antes})
+    escrever(arq, dados)
     return arq
+
+
+def escrever(arq, dados):
+    """Troca o arquivo de uma vez: a tela nunca lê pela metade e uma queda não o corrompe."""
+    parcial = arq.with_name(arq.name + ".parcial")
+    parcial.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+    for tentativa in range(20):  # no Windows, a troca falha enquanto alguém está lendo
+        try:
+            return os.replace(parcial, arq)
+        except PermissionError:
+            if tentativa == 19:
+                raise
+            time.sleep(0.05)
 
 
 def achar_video(raiz, nome):
@@ -73,7 +84,7 @@ def revisar(arq, nome):
     dados = json.loads(arq.read_text(encoding="utf-8"))
     lista = dados.setdefault("revisados", [])
     lista.remove(nome) if nome in lista else lista.append(nome)
-    arq.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+    escrever(arq, dados)
 
 
 def alvo(arq):
@@ -90,7 +101,7 @@ def tipo(arq):
 def escolher_alvo(arq, minutos, tipo="full"):
     dados = json.loads(arq.read_text(encoding="utf-8"))
     dados.update(alvo=minutos, tipo=tipo if minutos else "full")
-    arq.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+    escrever(arq, dados)
 
 
 def finais(arq):
@@ -101,7 +112,17 @@ def finais(arq):
 def anotar_final(arq, video):
     dados = json.loads(arq.read_text(encoding="utf-8"))
     dados["finais"] = sorted(set(dados.get("finais", [])) | {str(video)})
-    arq.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+    escrever(arq, dados)
+
+
+def giros(arq):
+    return json.loads(arq.read_text(encoding="utf-8")).get("giros", {}) if arq and arq.exists() else {}
+
+
+def anotar_giro(arq, nome, giro):
+    dados = json.loads(arq.read_text(encoding="utf-8"))
+    dados.setdefault("giros", {})[nome] = giro
+    escrever(arq, dados)
 
 
 def de_fora(raiz, videos):

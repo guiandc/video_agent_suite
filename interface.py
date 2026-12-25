@@ -1,11 +1,11 @@
 """Interface no navegador. Uso: python interface.py"""
-import json, os, re, subprocess, sys, tempfile, threading, time, traceback, webbrowser
+import json, os, re, subprocess, sys, threading, time, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
 from agentes import cortes, davinci, estudio, projeto, registro, tempo, versoes
-from agentes import caminhos, legendas, publicacao, tira
+from agentes import caminhos, giro, legendas, publicacao
 from agentes.comum import info_video, rodar
 
 AQUI = Path(__file__).resolve().parent
@@ -73,6 +73,7 @@ def executar(dados):
             situacao["ocupado"] = "Montando o vídeo (pode demorar)..."
             situacao["etapa"] = "analise"
             anotar()  # antes de processar, para poder retomar se parar no meio
+            endireitar(situacao["videos"])
             if not situacao["pasta"]:  # a primeira passada é o pré-filtro, sem alvo
                 projeto.escolher_alvo(situacao["projeto"], None)
             alvo = projeto.alvo(situacao["projeto"])
@@ -106,9 +107,11 @@ def executar(dados):
                                    and bool(ver_legendas(situacao["pasta"])["en"]))
                 elif item == "thumbnail":
                     momento = dados.get("momento")
-                    if momento:
-                        momento = (brutos(situacao["pasta"])[int(momento[0])],
-                                   max(0.0, float(momento[1])))
+                    if momento is not None:  # segundos no vídeo final
+                        final = video_final()
+                        if not final:
+                            raise RuntimeError("Não achei o vídeo final. Escolha-o de novo.")
+                        momento = (str(final), max(0.0, float(momento)))
                     estudio.gerar_thumbnail(situacao["pasta"], momento)
                 else:
                     estudio.gerar_texto(situacao["pasta"], item,
@@ -253,7 +256,10 @@ def arquivos():
               if str((raiz / n).resolve()) not in finais]
     estado = estudio.carregar(situacao["pasta"]) if situacao["pasta"] else None
     feitos = projeto.nomes(estado["videos"]) if estado else set()
+    giros = projeto.giros(situacao["projeto"])
     return [{"nome": n, "incluido": dentro, "processado": Path(n).name in feitos,
+             "girado": not giros.get(Path(n).name, {}).get("desfeito", True),
+             "giro": giros.get(Path(n).name, {}).get("vez", 0),
              "duracao": duracao(raiz / n)}
             for n, dentro in sorted(lista, key=lambda x: Path(x[0]).name.lower())]
 
@@ -371,16 +377,58 @@ def itens_da_tela(estado):
     return itens
 
 
-def brutos(pasta):
-    """Os vídeos brutos da versão, na ordem da linha do tempo da thumbnail."""
-    videos = (estudio.carregar(pasta) or {}).get("videos", [])
-    return [projeto.achar_video(situacao["raiz"], Path(v).name)
-            for v in sorted(videos, key=lambda v: Path(v).name.lower())]
+def limpar_caches(video):
+    """O tamanho não muda ao girar, então as imagens guardadas precisam sair na mão."""
+    nome = f"{video.stem}_{video.stat().st_size}"
+    for pasta, padrao in ((situacao["raiz"] / "edicao" / "_sistema" / "previas", nome + ".*"),
+                          (AQUI / "cache", nome + ".visao.txt")):
+        for arq in pasta.glob("*"):
+            if arq.match(padrao) or arq.name == padrao:
+                arq.unlink()
 
 
-def miniaturas(pasta):
-    return tira.preparar(esteira.carregar_config(), brutos(pasta),
-                         situacao["raiz"] / "edicao" / "_sistema" / "miniaturas")
+def mudar_giro(video, matriz, info, **marca):
+    """Guarda a marcação original antes de escrever no arquivo."""
+    nome = video.name
+    antes = projeto.giros(situacao["projeto"]).get(nome, {})
+    dados = {"original": antes.get("original") or info[1].hex(), "vez": antes.get("vez", 0) + 1,
+             **marca}
+    projeto.anotar_giro(situacao["projeto"], nome, dados)
+    giro.gravar(video, info[0], matriz)
+    limpar_caches(video)
+
+
+def endireitar(videos):
+    """Pré-processamento: deita os vídeos de celular marcados como "em pé"."""
+    for video in map(Path, videos):
+        if video.suffix.lower() not in (".mp4", ".mov", ".m4v") or \
+                video.name in projeto.giros(situacao["projeto"]):
+            continue  # já mexido: não refaz o que o dono desfez
+        info = giro.ler(video)
+        if giro.em_pe(info):
+            mudar_giro(video, giro.DEITADO, info, desfeito=False)
+            print(f"Vídeo virado para horizontal: {video.name}")
+
+
+def girar(nome, desfazer):
+    video = Path(projeto.achar_video(situacao["raiz"], Path(nome).name))
+    info = giro.ler(video)
+    if not info:
+        raise RuntimeError("Só dá para girar vídeos MP4 ou MOV.")
+    if not situacao["projeto"]:
+        anotar()
+    if desfazer:
+        original = bytes.fromhex(projeto.giros(situacao["projeto"])[video.name]["original"])
+        mudar_giro(video, original, info, desfeito=True)
+    else:
+        mudar_giro(video, giro.DEITADO if giro.em_pe(info) else giro.de_cabeca_para_baixo(info),
+                   info, desfeito=False)
+
+
+def video_final():
+    estado = estudio.carregar(situacao["pasta"]) if situacao["pasta"] else None
+    arq = Path(estado["final"]) if estado and estado.get("final") else None
+    return arq if arq and arq.is_file() else None
 
 
 def ver_estado():
@@ -396,7 +444,8 @@ def ver_estado():
             "ocupado": situacao["ocupado"], "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
             "xml": str(caminhos.arq(pasta, "timeline.fcpxml")) if pasta else "",
             "pasta": str(pasta or ""), "itens": itens_da_tela(estado),
-            "final": {"arquivo": Path(estado["final"]).name, "duracao": estado["duracao_final"]}
+            "final": {"arquivo": Path(estado["final"]).name, "duracao": estado["duracao_final"],
+                      "data": video_final().stat().st_mtime if video_final() else 0}
                      if estado.get("final") else None,
             "pedidos": estado.get("pedidos", {}),
             "roteiro": roteiro.read_text(encoding="utf-8") if roteiro and roteiro.exists() else "",
@@ -436,7 +485,8 @@ class Pagina(BaseHTTPRequestHandler):
         ini = int(r[1]) if r else 0
         fim = min(int(r[2] or total - 1) if r else total - 1, total - 1)
         self.send_response(206 if r else 200)
-        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Type", "video/webm" if arq.suffix.lower() in (".webm", ".mkv")
+                         else "video/mp4")
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(fim - ini + 1))
         if r:
@@ -451,29 +501,6 @@ class Pagina(BaseHTTPRequestHandler):
                     resta -= len(bloco)
         except ConnectionError:
             pass
-
-    def linha_do_tempo(self):
-        url = urlsplit(self.path)
-        q = {k: v[0] for k, v in parse_qs(url.query).items()}
-        pasta = situacao["pasta"]
-        if url.path == "/momento":  # o quadro exato, grande
-            video = brutos(pasta)[int(q["v"])]
-            cfg = esteira.carregar_config()
-            with tempfile.TemporaryDirectory() as temp:
-                arq = Path(temp) / "momento.jpg"
-                if estudio.extrair(cfg, video, max(0.0, float(q["t"])), arq,
-                                   ("-vf", "scale=1280:-2")):
-                    return self.responder(arq.read_bytes(), "image/jpeg")
-            return self.responder({}, codigo=404)
-        t = miniaturas(pasta)
-        if url.path == "/tira":
-            return self.responder({"passo": t["passo"], "pronto": t["pronto"], "erro": t["erro"],
-                                   "videos": [{k: v[k] for k in ("nome", "duracao", "n")}
-                                              for v in t["videos"]]})
-        arq = Path(t["videos"][int(q["v"])]["pasta"]) / f"{int(q['n']):05d}.jpg"
-        if arq.is_file():
-            return self.responder(arq.read_bytes(), "image/jpeg")
-        self.responder({}, codigo=404)
 
     def midia(self):
         """Vídeos ignorados."""
@@ -514,12 +541,8 @@ class Pagina(BaseHTTPRequestHandler):
             arq = caminhos.thumbs(situacao["pasta"]) / Path(unquote(self.path.split("?")[0])).name
             if arq.suffix == ".jpg" and arq.exists():
                 return self.responder(arq.read_bytes(), "image/jpeg")
-        if self.path.split("?")[0] in ("/tira", "/mini", "/momento") and situacao["pasta"]:
-            try:
-                return self.linha_do_tempo()
-            except Exception as e:
-                traceback.print_exc()
-                return self.responder({"erro": str(e), "pronto": False, "videos": []})
+        if self.path.split("?")[0] == "/final_video" and video_final():
+            return self.transmitir(video_final())
         if self.path.startswith("/quadro/") and situacao["pasta"]:
             try:
                 arq = cortes.quadro(esteira.carregar_config(), situacao["pasta"],
@@ -617,6 +640,14 @@ class Pagina(BaseHTTPRequestHandler):
             try:
                 abrir_legendas(situacao["pasta"])
             except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/girar" and situacao["raiz"]:
+            try:
+                girar(dados["nome"], bool(dados.get("desfazer")))
+            except Exception as e:
+                traceback.print_exc()
                 situacao["erro"] = str(e)
             finally:
                 trava.release()

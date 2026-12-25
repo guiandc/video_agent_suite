@@ -35,12 +35,10 @@ summary{cursor:pointer;font-weight:bold}
 .corte.voltou{border-left:4px solid #4ccb7a}.corte button{margin:4px 8px 0 0;padding:6px 10px}.corte.revisado{opacity:.65}
 .mini{position:relative;width:160px;flex:none;align-self:flex-start;cursor:pointer}.mini img{width:160px;height:90px;object-fit:cover;cursor:pointer}
 .mini span{position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:#000a;display:flex;align-items:center;justify-content:center}
-#davinci{margin-bottom:4px}
-#tira{position:relative;margin-top:14px}#barra{display:flex;height:56px;position:relative;border-radius:8px;overflow:hidden;background:#1f232b;cursor:crosshair;touch-action:none;user-select:none}
-#barra img{flex:1;min-width:0;height:100%;object-fit:cover;margin:0;border-radius:0;pointer-events:none}
-#barra i,#barra u{position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none}#barra u{background:#ffd24d;width:3px}
-#flutua{position:absolute;bottom:62px;width:240px;background:#000;border:1px solid #4f7cff;border-radius:8px;overflow:hidden;pointer-events:none;z-index:6}
-#flutua img{width:240px;border-radius:0}#flutua span{display:block;font-size:12px;padding:3px 8px;text-align:center}
+#davinci{margin-bottom:4px}.giros{display:flex;gap:6px;margin:4px 0 0}.giros .chip{font-size:11px;padding:2px 8px}
+#tira{margin-top:14px}#quadro_final{display:block;width:100%;max-height:52vh;background:#000;border-radius:10px}#quadro_final[hidden]{display:none}
+#barra{height:34px;position:relative;border-radius:8px;background:#2a2f3a;cursor:crosshair;touch-action:none;user-select:none}
+#barra u{position:absolute;top:0;bottom:0;width:3px;background:#ffd24d;pointer-events:none}#tira_hora{text-align:center;font-size:12px;margin:4px 0}
 .acoes{display:flex;align-items:center;gap:16px}#total_min{margin-left:auto}
 .mini em{position:absolute;right:6px;bottom:6px;background:#000c;color:#fff;font-style:normal;font-size:11px;border-radius:5px;padding:1px 6px}#processar{font-size:16px;font-weight:bold;padding:11px 22px}
 #grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:12px}
@@ -101,7 +99,9 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
    <details><summary id="t_cortes"></summary><div id="cortes"></div></details>
   </div>
   <div id="previa"></div>
-  <div id="tira" hidden><p id="tira_aviso"></p><div id="barra"></div><div id="flutua" hidden><img><span></span></div></div>
+  <div id="tira" hidden><video id="quadro_final" preload="auto" muted playsinline hidden></video>
+   <p id="controles" hidden><button class="chip" id="q_antes">‹ quadro</button> <button class="chip" id="q_depois">quadro ›</button> <button id="usar">Usar este quadro</button> <button class="chip" id="cancelar">Cancelar</button></p>
+   <p id="tira_aviso"></p><div id="barra" title="Arraste e solte no quadro"><u></u></div><p id="tira_hora"></p></div>
   <div id="gimp" hidden><p><button id="abrir_gimp">Abrir no GIMP</button></p>
    <small>No GIMP, use Arquivo &gt; Exportar como e salve por cima do <b id="nome_thumb"></b> (pasta thumbnail da versão) para a tela atualizar.</small></div>
  </div></div>
@@ -124,7 +124,7 @@ const telas={
  descricao:{nome:"Descrição",item:"descricao",dica:"Ex.: deixe mais curta"},
  legendas:{nome:"Legendas",item:"legendas",semchat:true},
  thumbnail:{nome:"Thumbnail",item:"thumbnail",semchat:true}};
-let escolha=null,fita=null,relogio_fita=0,idioma="pt",tela="arquivos",estado=null,rascunhos={},enviado=null,desenhado="",partes={};
+let escolha=null,idioma="pt",tela="arquivos",estado=null,rascunhos={},enviado=null,desenhado="",partes={};
 for(const k in telas){const b=document.createElement("button"),i=document.createElement("span");b.append(i,telas[k].nome);b.dataset.tela=k;b.onclick=()=>abrir(k);
  if(k=="arquivos"||k=="final"){const s=document.createElement("small");s.className="etapa";s.textContent=k=="final"?"2. Publicação":"1. Edição";menu.append(s)}
  menu.append(b)}
@@ -160,7 +160,7 @@ function mostrar(e){
  if(e.erro){erro.textContent=e.erro;
   if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
  // só redesenha quando algo muda, para não atrapalhar quem está digitando
- const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.legendas,idioma,escolha,e.final,e.arquivos,e.raiz,e.tempo,e.versoes,e.ocupado]);
+ const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.legendas,idioma,e.final,e.arquivos,e.raiz,e.tempo,e.versoes,e.ocupado]);
  if(chave==desenhado)return;desenhado=chave;
  titulo_tela.textContent=t.nome;
  menu.querySelectorAll("[data-tela]").forEach(b=>{b.classList.toggle("ativo",b.dataset.tela==tela);const s=e.etapas[b.dataset.tela];
@@ -184,9 +184,9 @@ function mostrar(e){
 
  previa.replaceChildren();const thumb=e.itens.thumbnail;
  if(escolha&&escolha.pasta!==e.pasta)escolha=null;
+ tira.hidden=tela!="thumbnail"||!e.pasta;if(!tira.hidden)prepararFita(e);
  const marcando=tela=="thumbnail"&&!!escolha,temthumb=tela=="thumbnail"&&!!thumb&&!escolha;gimp.hidden=!temthumb;
- tira.hidden=tela!="thumbnail"||!e.pasta;if(!tira.hidden)carregarFita(e.pasta);
- if(marcando)desenharEscolha();
+ if(tela!="thumbnail")escolha=null;mostrarQuadro();
  if(temthumb){const i=new Image();i.src="/imagem/"+thumb.arquivo+"?"+e.thumb_data;previa.append(i);nome_thumb.textContent=thumb.arquivo}
  if(tela=="final")desenharFinal(e);
  else if(tela=="legendas")desenharLegendas(e);
@@ -230,60 +230,45 @@ function abaVideo(e){
   for(const c of l)cortes.append(cartao(c,e.pasta))});
 }
 function cartaoArquivo(v,ocupado){
- const d=document.createElement("div"),c=document.createElement("input"),q="?n="+encodeURIComponent(v.nome),nome=v.nome.split("/").pop();
+ const d=document.createElement("div"),c=document.createElement("input"),q="?n="+encodeURIComponent(v.nome)+"&g="+(v.giro||0),nome=v.nome.split("/").pop();
  d.className="video"+(v.processado?" processado":"")+(v.incluido?"":" fora");c.type="checkbox";c.className="marca_video";c.checked=v.incluido;c.disabled=ocupado;
  c.title=v.incluido?"Tirar do processamento (o arquivo não é apagado)":"Incluir no processamento";
  c.onchange=async()=>{await enviar("/incluir",{nome:v.nome,incluir:c.checked});delete partes.grade;desenhado="";mostrar(estado)};
  const t=texto("b",nome),m=miniatura("/ign_quadro"+q,()=>assistir("/ign_video"+q,"/ign_leve"+q));t.title=v.nome;
  if(v.duracao)m.append(texto("em",relogio_de(v.duracao)));d.append(m,c,t);
+ const g=document.createElement("p");g.className="giros";
+ const bg=(rotulo,desfazer)=>{const b=botao(rotulo,()=>enviar("/girar",{nome:v.nome,desfazer}));b.className="chip";b.disabled=ocupado;g.append(b)};
+ if(/\.(mp4|mov|m4v)$/i.test(v.nome)){bg("Girar",false);if(v.girado)bg("Desfazer",true);d.append(g)}
  if(v.processado){const s=texto("span","✓ Processado");s.className="selo";d.append(s)}
  return d}
 const minutos=m=>{const s=Math.round(m*60);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
-// linha do tempo da thumbnail: os vídeos brutos em sequência
-async function carregarFita(pasta){
- clearTimeout(relogio_fita);
- if(fita&&fita.pasta===pasta&&fita.pronto)return;
- if(!fita||fita.pasta!==pasta){fita={pasta,videos:[],pronto:false};barra.replaceChildren();tira_aviso.textContent="Preparando a linha do tempo..."}
- let d;try{d=await (await fetch("/tira")).json()}catch{return}
- if(!estado||estado.pasta!==pasta)return;
- fita={...d,pasta};
- const feitos=d.videos.filter(v=>v.n).length;
- if(d.erro){tira_aviso.textContent="Não consegui preparar a linha do tempo: "+d.erro;return}
- if(d.pronto)montarFita();
- else{tira_aviso.textContent=`Preparando a linha do tempo (só na primeira vez): ${feitos} de ${d.videos.length} vídeo(s)...`;
-  if(tela=="thumbnail")relogio_fita=setTimeout(()=>carregarFita(pasta),1500)}}
-const totalFita=()=>fita.videos.reduce((s,v)=>s+v.duracao,0);
-function montarFita(){
- barra.replaceChildren();tira_aviso.textContent="Arraste pela linha do tempo e solte no quadro que quiser.";
- for(let k=0;k<14;k++){const p=ponto((k+.5)/14),i=new Image();i.src=`/mini?v=${p.v}&n=${p.n}&p=${encodeURIComponent(fita.pasta)}`;barra.append(i)}
- let soma=0;const total=totalFita();
- fita.videos.forEach(v=>{if(soma){const m=document.createElement("i");m.style.left=100*soma/total+"%";barra.append(m)}soma+=v.duracao});
- barra.append(document.createElement("u"));barra.lastChild.hidden=true}
-function ponto(x){
- let s=Math.min(Math.max(x,0),.9999)*totalFita(),v=0;
- while(v<fita.videos.length-1&&s>=fita.videos[v].duracao)s-=fita.videos[v++].duracao;
- const n=Math.min(Math.max(Math.round(s/fita.passo)+1,1),Math.max(fita.videos[v].n,1));
- return {v,n,t:Math.min((n-1)*fita.passo,Math.max(fita.videos[v].duracao-.2,0))}}
-let arrastando=false;
-function passar(ev){
- if(!fita||!fita.pronto)return null;
- const r=barra.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width,p=ponto(x),img=flutua.querySelector("img"),src=`/mini?v=${p.v}&n=${p.n}&p=${encodeURIComponent(fita.pasta)}`;
- if(img.getAttribute("src")!==src)img.src=src;
- flutua.querySelector("span").textContent=`${fita.videos[p.v].nome} · ${relogio_de(p.t)}`;
- flutua.style.left=Math.min(Math.max(x*r.width-120,0),r.width-240)+"px";flutua.hidden=false;
- const u=barra.querySelector("u");u.hidden=false;u.style.left=100*Math.min(Math.max(x,0),1)+"%";
- return p}
-barra.onpointerdown=ev=>{arrastando=true;barra.setPointerCapture(ev.pointerId);passar(ev)};
-barra.onpointermove=passar;
-barra.onpointerup=ev=>{const p=passar(ev);if(!arrastando||!p)return;arrastando=false;flutua.hidden=true;
- escolha={...p,pasta:fita.pasta};desenhado="";mostrar(estado)};
-barra.onpointerleave=()=>{if(!arrastando)flutua.hidden=true};
-barra.onpointercancel=()=>{arrastando=false;flutua.hidden=true};
-function desenharEscolha(){
- const i=new Image(),{v,t}=escolha,linha=document.createElement("p");i.src=`/momento?v=${v}&t=${t}&p=${encodeURIComponent(escolha.pasta)}`;
- const usar=botao("Usar este quadro",async()=>{if(await enviar("/acao",{acao:"thumbnail",momento:[v,t]})){escolha=null;desenhado="";mostrar(estado)}});
- const volta=botao("Cancelar",()=>{escolha=null;desenhado="";mostrar(estado)});volta.className="chip";
- linha.append(usar," ",volta);previa.append(i,linha)}
+// linha do tempo da thumbnail: o navegador abre o vídeo final e pula direto para o ponto
+let marca=0,arrastando=false;
+const video=quadro_final,dur=()=>estado.final.duracao;
+function prepararFita(e){
+ const origem=e.final&&e.final.data?`/final_video?v=${e.final.data}&p=${encodeURIComponent(e.pasta)}`:"";
+ if(video.dataset.origem!==origem){video.dataset.origem=origem;escolha=null;
+  if(origem)video.src=origem;else video.removeAttribute("src")}
+ barra.hidden=!origem;tira_hora.hidden=!origem;
+ tira_aviso.textContent=!origem?"Escolha o vídeo final para usar a linha do tempo.":video.error?"O navegador não abriu este vídeo. Exporte em MP4 (H.264).":"Arraste pela linha do tempo e solte no quadro que quiser."}
+function mostrarQuadro(){
+ const m=!!escolha;video.hidden=!m;controles.hidden=!m;previa.hidden=m;
+ barra.firstElementChild.hidden=!m;
+ if(m){barra.firstElementChild.style.left=100*escolha.t/dur()+"%";tira_hora.textContent=`${relogio_de(escolha.t)} de ${relogio_de(dur())}`}
+ else tira_hora.textContent=""}
+// um pedido de salto por vez: enquanto o vídeo procura, só o último ponto importa
+function ir(t){marca=Math.min(Math.max(t,0),Math.max(dur()-.1,0));escolha={t:marca,pasta:estado.pasta};
+ if(!video.seeking)video.currentTime=marca;mostrarQuadro();gimp.hidden=true}
+video.onseeked=()=>{if(Math.abs(video.currentTime-marca)>.01)video.currentTime=marca};
+video.onerror=()=>{if(video.getAttribute("src"))tira_aviso.textContent="O navegador não abriu este vídeo. Exporte em MP4 (H.264)."};
+const noPonto=ev=>{const r=barra.getBoundingClientRect();ir((ev.clientX-r.left)/r.width*dur())};
+barra.onpointerdown=ev=>{arrastando=true;barra.setPointerCapture(ev.pointerId);noPonto(ev)};
+barra.onpointermove=ev=>{if(arrastando)noPonto(ev)};
+barra.onpointerup=barra.onpointercancel=()=>arrastando=false;
+q_antes.onclick=()=>ir(marca-1/30);q_depois.onclick=()=>ir(marca+1/30);
+const soltar=()=>{escolha=null;desenhado="";mostrar(estado)};
+cancelar.onclick=soltar;
+usar.onclick=async()=>{if(await enviar("/acao",{acao:"thumbnail",momento:marca}))soltar()};
 function desenharFinal(e){
  previa.append(texto("p","Edite no DaVinci, exporte o vídeo pronto e escolha o arquivo aqui. Título, descrição com capítulos, legendas e thumbnail são feitos a partir dele. Se exportar de novo, escolha de novo: esses itens são refeitos."));
  if(e.final)previa.append(texto("p",`Vídeo final: ${e.final.arquivo} (${relogio_de(e.final.duracao)})`));

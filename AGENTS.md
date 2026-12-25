@@ -103,3 +103,4 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
 - 25/12/2026: legendas .srt em português e inglês (`agentes/legendas.py`); tempos calculados por código, IA só traduz (v1.6.0).
 - 25/12/2026: duas etapas. Edição (arquivos, roteiro, vídeo, relatório) e Publicação, a partir do vídeo final exportado: título, descrição com capítulos, legendas, thumbnail (v1.7.0).
 - 25/12/2026: thumbnail com linha do tempo dos brutos (`agentes/tira.py`); quadro escolhido mantém a frase, ⟳ gera fundo e frase (v1.8.0).
+- 25/12/2026: vídeo deitado marcado como vertical é virado no original (só a marcação, `agentes/giro.py`); linha do tempo da thumbnail usa o vídeo final no navegador, sem miniaturas (v1.9.0).

@@ -3,6 +3,7 @@ import time, json, operator, shutil, tempfile
 from pathlib import Path
 import esteira
 from . import caminhos, camadas, cortes, publicacao, versoes
+from .projeto import escrever
 from .comum import perguntar_ia, rodar
 
 AQUI = esteira.AQUI
@@ -21,8 +22,8 @@ def carregar(pasta):
 
 
 def salvar(pasta, estado):
-    caminhos.arq(pasta, "estado.json", True).write_text(json.dumps(estado, ensure_ascii=False, indent=1),
-                                       encoding="utf-8")
+    escrever(caminhos.arq(pasta, "estado.json", True), estado)
+
 
 
 def ultimo_projeto(videos):

@@ -2,6 +2,10 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.9.0 (25/12/2026)
+- Vídeos de celular marcados como verticais são virados no próprio arquivo, sem perda; botões Girar e Desfazer.
+- Thumbnail: a linha do tempo usa o vídeo final direto no navegador, sem gerar miniaturas.
+
 ## 1.8.0 (25/12/2026)
 - Thumbnail: linha do tempo com o material bruto para escolher o quadro do fundo, mantendo a frase.
 
