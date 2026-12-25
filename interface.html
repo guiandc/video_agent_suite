@@ -51,11 +51,14 @@ nav #abrir_pasta:hover{border-color:#4f7cff;background:#222734}
 #abrir_pasta span{flex:1;min-width:0;display:flex;flex-direction:column}#abrir_pasta b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #abrir_pasta i{font-style:normal;color:#777}
 .versao{color:#666;font-size:11px}nav .versao{order:2;text-align:center}
-#versao_inicio{position:fixed;left:0;right:0;bottom:10px}
+#rodape_inicio{position:fixed;left:0;right:0;bottom:10px}
 #versoes{margin:0 0 10px;padding:0;background:none;position:relative}#versoes summary{border:1px solid #333a48;border-radius:8px;padding:7px 10px;font-size:13px;font-weight:normal}
 #versoes div{position:absolute;z-index:5;left:0;width:230px;max-height:50vh;overflow:auto;background:#222734;border:1px solid #333a48;border-radius:8px;margin-top:4px;padding:4px}
 nav #versoes button{width:100%;flex-direction:column;align-items:flex-start;gap:2px;font-size:13px;padding:7px 9px;color:#ddd}
 nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes em{font-style:normal;font-weight:normal;font-size:10px;background:#4ccb7a;color:#10231a;border-radius:5px;padding:1px 6px}
+.ver_logs{cursor:pointer;text-decoration:underline}
+#registro{position:fixed;inset:0;z-index:20;background:#15171cf7;display:flex;flex-direction:column;gap:10px;padding:20px}
+#registro pre{flex:1;overflow:auto;font:12px Consolas,monospace}
 #janela{position:fixed;inset:0;background:#000c;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px}
 #janela video{width:min(900px,92vw);max-height:80vh}
 #status{color:#ffd24d;padding:0 24px}#erro{color:#ff7b7b;padding:0 24px;white-space:pre-wrap}small{color:#999}
@@ -64,7 +67,7 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  <h1>Video Agent Suite</h1><div class="por">by guiandc</div>
  <button id="novo">Novo projeto</button><button id="abrir_p">Abrir projeto</button>
  <div id="erro_inicio"></div>
- <small class="versao" id="versao_inicio"></small>
+ <small class="versao" id="rodape_inicio"><span id="versao_inicio"></span> · <a class="ver_logs">logs</a></small>
 </div>
 <div id="app" hidden>
 <nav id="menu"><button id="marca" title="Voltar à página inicial">Video Agent Suite</button>
@@ -72,7 +75,7 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  <button id="abrir_pasta" title="Abrir a pasta no explorador">
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"/></svg>
   <span><small>Pasta do projeto</small><b id="nome_pasta"></b></span><i>↗</i></button>
- <small class="versao" id="versao_menu"></small></nav>
+ <small class="versao"><span id="versao_menu"></span> · <a class="ver_logs">logs</a></small></nav>
 <main>
  <header><h1 id="titulo_tela"></h1><button id="recarregar">⟳</button></header>
  <div id="status"></div><div id="erro"></div>
@@ -99,6 +102,7 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  </div></div>
 </main>
 </div>
+<div id="registro" hidden><div><button id="copiar_logs">Copiar</button> <button id="fechar_logs">Fechar</button></div><pre></pre></div>
 <div id="janela" hidden><video controls></video><button>Fechar</button></div>
 <script>
 // item: o que é gerado e recebe os pedidos (o roteiro muda junto com o vídeo)
@@ -258,7 +262,13 @@ function assistir(src,reserva){tocador.onerror=()=>{if(reserva&&janela.hidden===
 function fechar(){tocador.onerror=null;janela.hidden=true;tocador.pause();tocador.removeAttribute("src")}
 janela.onclick=ev=>{if(ev.target!==tocador)fechar()};document.addEventListener("keydown",ev=>{if(ev.key=="Escape")fechar()});
 novo.onclick=()=>enviar("/videos",{});abrir_p.onclick=()=>enviar("/abrir",{});marca.onclick=()=>enviar("/fechar",{});
-davinci.onclick=abrirDavinci;processar.onclick=()=>pedir("tudo","");abrir_pasta.onclick=()=>enviar("/pasta",{});abrir_gimp.onclick=()=>enviar("/gimp",{});
+davinci.onclick=abrirDavinci;
+const logs=registro.querySelector("pre");let relogio;
+async function atualizarLogs(){try{const t=(await (await fetch("/logs")).json()).texto;
+ if(logs.textContent!==t){const noFim=logs.scrollTop+logs.clientHeight>=logs.scrollHeight-20||!logs.textContent;logs.textContent=t;if(noFim)logs.scrollTop=logs.scrollHeight}}catch{}}
+for(const a of document.querySelectorAll(".ver_logs"))a.onclick=()=>{registro.hidden=false;logs.textContent="";atualizarLogs();relogio=setInterval(atualizarLogs,2000)};
+fechar_logs.onclick=()=>{registro.hidden=true;clearInterval(relogio)};
+copiar_logs.onclick=()=>navigator.clipboard.writeText(logs.textContent);processar.onclick=()=>pedir("tudo","");abrir_pasta.onclick=()=>enviar("/pasta",{});abrir_gimp.onclick=()=>enviar("/gimp",{});
 const atualizar=async()=>{try{mostrar(await (await fetch("/estado")).json())}catch{}};
 atualizar();setInterval(atualizar,1500);
 </script>

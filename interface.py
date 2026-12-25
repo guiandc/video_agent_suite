@@ -1,10 +1,10 @@
 """Interface no navegador. Uso: python interface.py"""
-import json, os, re, subprocess, sys, threading, traceback, webbrowser
+import json, os, re, subprocess, sys, threading, time, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
-from agentes import cortes, davinci, estudio, projeto, tempo, versoes
+from agentes import cortes, davinci, estudio, projeto, registro, tempo, versoes
 from agentes.comum import info_video, rodar
 
 AQUI = Path(__file__).resolve().parent
@@ -55,6 +55,8 @@ def incompleta():
 
 def executar(dados):
     acao, pedido = dados["acao"], dados.get("pedido", "").strip()
+    inicio = time.time()
+    print(f"Início: {acao} {pedido}".rstrip())
     try:
         if acao in ("video", "tudo"):
             situacao["ocupado"] = "Montando o vídeo (pode demorar)..."
@@ -83,6 +85,7 @@ def executar(dados):
         traceback.print_exc()
         situacao["erro"] = str(e)
     finally:
+        print(f"Fim: {acao} em {time.time() - inicio:.0f} s")
         situacao["ocupado"] = situacao["etapa"] = ""
         trava.release()
 
@@ -387,6 +390,8 @@ class Pagina(BaseHTTPRequestHandler):
             return self.responder({}, codigo=403)
         if self.path == "/":
             return self.responder((AQUI / "interface.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path == "/logs":
+            return self.responder({"texto": registro.ler()})
         if self.path == "/estado":
             return self.responder(ver_estado())
         if self.path.startswith("/imagem/") and situacao["pasta"]:
@@ -543,6 +548,8 @@ class Pagina(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    registro.instalar()
+    print(f"Video Agent Suite v{VERSAO}")
     servidor = ThreadingHTTPServer(("127.0.0.1", PORTA), Pagina)
     print(f"Interface em http://127.0.0.1:{PORTA} (feche esta janela para sair)")
     webbrowser.open(f"http://127.0.0.1:{PORTA}")

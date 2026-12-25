@@ -7,23 +7,42 @@ from .comum import rodar, perguntar_ia
 L, A = 1920, 1080
 
 
-def planejar(cfg, estilo, quadros, assunto, anterior):
-    """A IA escolhe o quadro, o texto e onde ele fica."""
-    sistema = ("Você é designer de thumbnails. Escolha o quadro mais nítido e expressivo.\n"
-               f"Regras: {estilo['regras']}\nLayouts: {', '.join(estilo['layouts'])}\n"
-               'Responda só com JSON: {"quadro": 0, "texto": "...", "layout": "..."}')
-    texto = f"VÍDEO:\n{assunto[:2000]}"
-    if anterior:
-        texto += f"\nFaça diferente de: {anterior}"
-    conteudo = [{"type": "text", "text": texto}]
-    for n, q in enumerate(quadros):
-        conteudo += [{"type": "text", "text": f"Quadro {n}:"}, {"type": "image_url", "image_url": {
-            "url": "data:image/jpeg;base64," + base64.b64encode(q.read_bytes()).decode()}}]
-    resposta = perguntar_ia(cfg, sistema, conteudo)
+def _json(resposta):
     try:
         return json.loads(re.search(r"\{.*\}", resposta, re.S).group(0))
     except (AttributeError, json.JSONDecodeError):
         raise RuntimeError("O modelo não respondeu no formato esperado. Tente de novo.") from None
+
+
+def escolher_quadro(cfg, estilo, quadros, assunto):
+    """A IA olha os quadros e fica com o que melhor explica o vídeo."""
+    sistema = ("Você escolhe o fundo de uma thumbnail. Primeiro entenda do que o vídeo trata. "
+               "Depois escolha o quadro que, sozinho, mostra esse assunto: a pessoa, o objeto, o "
+               "lugar ou a ação principal, bem visível, nítido e sem transição.\n"
+               f"Layouts para o texto (não cubra rostos): {', '.join(estilo['layouts'])}\n"
+               'Responda só com JSON: {"quadro": 0, "motivo": "...", "layout": "..."}')
+    conteudo = [{"type": "text", "text": assunto}]
+    for n, q in enumerate(quadros):
+        conteudo += [{"type": "text", "text": f"Quadro {n}:"}, {"type": "image_url", "image_url": {
+            "url": "data:image/jpeg;base64," + base64.b64encode(q.read_bytes()).decode()}}]
+    return _json(perguntar_ia(cfg, sistema, conteudo))
+
+
+def criar_frase(cfg, estilo, assunto, usadas):
+    """Pede várias frases e fica com a primeira inédita: quem barra repetição é o código."""
+    chave = lambda f: re.sub(r"\W+", "", f).upper()
+    vistas = {chave(f) for f in usadas}
+    sistema = (f"Você escreve o texto de thumbnails. Regras: {estilo['regras']}\n"
+               "Proponha 8 frases bem diferentes entre si, com outras palavras e outros ângulos.\n"
+               'Responda só com JSON: {"frases": ["..."]}')
+    texto = assunto
+    if usadas:
+        texto += "\n\nJÁ USADAS (não repita): " + "; ".join(usadas[-15:])
+    for _ in range(2):
+        for f in _json(perguntar_ia(cfg, sistema, texto)).get("frases", []):
+            if chave(str(f)) and chave(str(f)) not in vistas:
+                return str(f).strip()
+    raise RuntimeError("A IA só repetiu frases já usadas. Tente de novo.")
 
 
 def tamanho_png(arq):

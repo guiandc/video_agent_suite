@@ -1,9 +1,9 @@
 """Gera um item por vez para a interface e guarda os pedidos de ajuste."""
-import time, json, shutil
+import time, json, operator, shutil
 from pathlib import Path
 import esteira
-from . import camadas, cortes, thumbnail, versoes
-from .comum import perguntar_ia
+from . import camadas, cortes, versoes
+from .comum import perguntar_ia, rodar
 
 AQUI = esteira.AQUI
 
@@ -99,27 +99,109 @@ def gerar_texto(pasta, tipo, pedido=""):
     salvar(pasta, estado)
 
 
+def momentos_livres(clipes, usados, quantos=24):
+    """Momentos ainda não usados como fundo, espalhados pelo vídeo inteiro."""
+    passo = max(0.5, sum(c["fim"] - c["ini"] for c in clipes) / 96)
+    todos = []
+    for c in clipes:
+        t = c["ini"] + min(passo, c["fim"] - c["ini"]) / 2
+        while t < c["fim"]:
+            todos.append([c["video"], round(t, 2)])
+            t += passo
+    nome = lambda v: Path(v).name
+    livres = [m for m in todos if not any(nome(m[0]) == nome(v) and abs(m[1] - t) < passo / 2
+                                          for v, t in usados)]
+    if not livres:  # acabaram: recomeça
+        livres = todos
+        usados.clear()
+    n = min(quantos, len(livres))
+    return [livres[int((i + 0.5) * len(livres) / n)] for i in range(n)]
+
+
+def extrair(cfg, video, seg, arq, filtro=()):
+    rodar([cfg["ffmpeg"], "-y", "-ss", f"{seg:.3f}", "-i", video, "-frames:v", "1", *filtro,
+           "-q:v", "2", arq])
+    return arq.exists()
+
+
+def medir(cfg, arq):
+    """Nitidez, brilho e uma miniatura 16x9 em cinza para comparar imagens."""
+    px = rodar([cfg["ffmpeg"], "-v", "error", "-i", arq, "-vf", "scale=640:360,format=gray",
+                "-f", "rawvideo", "-"])
+    nitidez = sum(map(abs, map(operator.sub, px, px[1:]))) / len(px)
+    mini = [sum(px[y * 640 + x] for y in range(l * 40 + 4, l * 40 + 40, 8)
+                for x in range(c * 40 + 4, c * 40 + 40, 8)) // 25
+            for l in range(9) for c in range(16)]
+    return nitidez, sum(px) / len(px), mini
+
+
+def distancia(a, b):
+    return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
+
+
+def quadros_para_escolher(cfg, estado, pasta, quantos=8):
+    """Sem IA: descarta quadros escuros, estourados ou parecidos com fundos já usados e,
+    em cada trecho do vídeo, fica com o mais nítido."""
+    usados, vistos = estado.get("fundos_usados", []), estado.get("fundos_vistos", [])
+    lista = []
+    for n, (video, seg) in enumerate(momentos_livres(estado["clipes"], usados)):
+        arq = pasta / f"quadro_{n}.jpg"
+        arq.unlink(missing_ok=True)
+        if extrair(cfg, video, seg, arq, ("-vf", "scale=768:-2")):
+            nitidez, brilho, mini = medir(cfg, arq)
+            novidade = min((distancia(mini, v) for v in vistos), default=255)
+            lista.append({"momento": [video, seg], "arq": arq, "nitidez": nitidez,
+                          "brilho": brilho, "mini": mini, "novidade": novidade})
+    claros = [q for q in lista if 35 < q["brilho"] < 220] or lista
+    novos = [q for q in claros if q["novidade"] >= 8]
+    if not novos:  # vídeo muito parado: vale o que for mais diferente do que já saiu
+        novos = sorted(claros, key=lambda q: -q["novidade"])[:quantos]
+        novos.sort(key=lambda q: lista.index(q))
+    n = min(quantos, len(novos))
+    return [max(novos[i * len(novos) // n:(i + 1) * len(novos) // n], key=lambda q: q["nitidez"])
+            for i in range(n)], usados
+
+
+def assunto(estado):
+    """Título e amostra do vídeo inteiro, não só do começo."""
+    partes = [f"{c['visao']} | {c['fala']}"[:300] for c in estado["clipes"]]
+    passo = max(1, -(-len(partes) // 14))
+    titulo = estado["itens"].get("titulo", "")
+    return (f"TÍTULO: {titulo}\n" if titulo else "") + "VÍDEO:\n" + "\n".join(partes[::passo])[:4500]
+
+
 def gerar_thumbnail(pasta):
-    """Cada geração tem número próprio, para nunca apagar o que foi editado no GIMP."""
+    """Fundo e frase novos. Cada geração tem número próprio, para nunca apagar o que foi
+    editado no GIMP."""
     cfg, estado = esteira.carregar_config(), carregar(pasta)
     estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
     item = estado["itens"].get("thumbnail") or {}
-    momentos = esteira.momentos_para_thumbnail(estado["clipes"])
-    giro = estado.get("giro", 0) % max(1, len(momentos))
-    estado["giro"] = giro + 2
-    quadros = thumbnail.candidatos(cfg, momentos[giro:] + momentos[:giro], pasta)
-    if not quadros:
+    opcoes, usados = quadros_para_escolher(cfg, estado, pasta)
+    if not opcoes:
         raise RuntimeError("Não consegui extrair quadros dos vídeos.")
-    plano = camadas.planejar(cfg, estilo, quadros, resumo(estado), item.get("texto", ""))
+    sobre = assunto(estado)
+    plano = camadas.escolher_quadro(cfg, estilo, [q["arq"] for q in opcoes], sobre)
     q = plano.get("quadro")
-    q = q if isinstance(q, int) and 0 <= q < len(quadros) else 0
+    escolhido = opcoes[q if isinstance(q, int) and 0 <= q < len(opcoes) else 0]
+    print(f"Fundo escolhido em {escolhido['momento'][1]} s: {plano.get('motivo', '')}")
+    frases = estado.get("frases_usadas", [])
+    if item.get("texto") and item["texto"] not in frases:
+        frases = frases + [item["texto"]]
+    plano["texto"] = camadas.criar_frase(cfg, estilo, sobre, frases)
+
     numero = item.get("numero", 0) + 1
     while (pasta / f"thumbnail_{numero}.jpg").exists():
         numero += 1
     nome = f"thumbnail_{numero}"
-    camadas.montar(cfg, estilo, plano, quadros[q], AQUI / "estilo", pasta, nome)
+    quadro = pasta / f"{nome}_quadro.jpg"
+    extrair(cfg, *escolhido["momento"], quadro)  # o escolhido, na resolução original
+    camadas.montar(cfg, estilo, plano, quadro, AQUI / "estilo", pasta, nome)
+    estado["fundos_usados"] = usados + [escolhido["momento"]]
+    estado["fundos_vistos"] = (estado.get("fundos_vistos", []) + [escolhido["mini"]])[-40:]
+    estado["frases_usadas"] = (frases + [plano["texto"]])[-30:]
     estado["itens"]["thumbnail"] = {"numero": numero, "arquivo": nome + ".jpg",
-                                    "texto": str(plano.get("texto", ""))}
+                                    "quadro": quadro.name, "texto": plano["texto"],
+                                    "layout": plano.get("layout")}
     salvar(pasta, estado)
 
 
