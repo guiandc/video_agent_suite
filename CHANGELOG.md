@@ -2,6 +2,22 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.6.0 (25/12/2026)
+- Legendas `.srt` em português e inglês, em aba própria, sincronizadas com o vídeo editado.
+
+## 1.5.1 (25/12/2026)
+- Duração: o botão Automático também mostra o tempo do vídeo.
+
+## 1.5.0 (25/12/2026)
+- O primeiro processamento é um pré-filtro automático; a duração é escolhida depois, na aba Vídeo.
+- A aba Vídeo também fica bloqueada até o primeiro processamento.
+- A tela é carregada junto com o programa, para não misturar versões depois de atualizar.
+
+## 1.4.0 (25/12/2026)
+- Arquivos: minutos selecionados no topo e duração em cada vídeo.
+- Vídeo: a lista de cortes começa fechada.
+- Antes do primeiro processamento, só Arquivos e Vídeo podem ser abertas.
+
 ## 1.3.0 (25/12/2026)
 - Cada versão organizada em `video/`, `roteiro/`, `textos/`, `thumbnail/` (com `camadas/`), `relatorio.md` e `_sistema/`.
 - Os arquivos de trabalho da thumbnail são apagados depois do uso.

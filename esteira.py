@@ -55,7 +55,10 @@ def montar_video(cfg, videos, pasta, com_musica=True):
     frases = cortador.decidir(cfg, [(a[0], a[2]) for a in analises])
     # o texto de tudo o que foi gravado, para a sugestão de duração
     caminhos.arq(pasta, "material.txt", True).write_text(tempo.material(cfg, frases), encoding="utf-8")
-    tempo.encaixar(cfg, frases, [a[1]["duracao"] for a in analises])
+    duracoes = [a[1]["duracao"] for a in analises]
+    # quanto daria só com os cortes essenciais, antes de encurtar para um alvo
+    cfg["duracao_auto"] = tempo.duracao_estimada(cfg, frases, duracoes)
+    tempo.encaixar(cfg, frases, duracoes)
 
     colar = False  # a gravação anterior terminou em transição
     for (video, info, _, visao), trechos in zip(analises, frases):
@@ -101,7 +104,8 @@ def montar_video(cfg, videos, pasta, com_musica=True):
 
     cab = [f"# Relatório\n\nDuração final: {pos / 60:.1f} min, {len(clipes)} cortes"]
     cab += [f'- música {m["nome"]} a partir de {m["inicio"]:.0f}s ({m["nivel"]})' for m in musicas]
-    montagem.guardar(pasta, videos, [a[1] for a in analises], clipes, frases, musicas)
+    montagem.guardar(pasta, videos, [a[1] for a in analises], clipes, frases, musicas,
+                     [a[2] for a in analises])
 
     caminhos.arq(pasta, "relatorio.md", True).write_text("\n".join(cab + relatorio), encoding="utf-8")
     return clipes

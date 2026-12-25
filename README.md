@@ -3,7 +3,7 @@
 Arraste a pasta do vlog no `editar.bat`, ou rode `python esteira.py C:/vlogs/dia1`.
 Os arquivos são ordenados pela data de gravação. O resultado fica em `saida/<data_hora>/`:
 `video/timeline.fcpxml` (ordem do roteiro), `video/timeline_cronologica.fcpxml` (para comparar),
-`roteiro/`, `textos/`, `thumbnail/` (com as camadas), `relatorio.md` e a música em `video/musicas/`.
+`roteiro/`, `textos/`, `legendas/` (português e inglês), `thumbnail/` (com as camadas), `relatorio.md` e a música em `video/musicas/`.
 
 ## Estilo das thumbnails
 Edite `estilo/estilo.json` (cores, posições, regras) e coloque os PNGs com fundo
