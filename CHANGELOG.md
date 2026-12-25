@@ -2,6 +2,11 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.7.0 (25/12/2026)
+- Menu em duas etapas: Edição e Publicação.
+- A Publicação parte do vídeo final exportado do DaVinci: título, descrição com capítulos, legendas e thumbnail.
+- O primeiro processamento faz só o necessário para editar.
+
 ## 1.6.0 (25/12/2026)
 - Legendas `.srt` em português e inglês, em aba própria, sincronizadas com o vídeo editado.
 

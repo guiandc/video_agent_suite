@@ -2,7 +2,7 @@
 import time, json, operator, shutil, tempfile
 from pathlib import Path
 import esteira
-from . import caminhos, camadas, cortes, versoes
+from . import caminhos, camadas, cortes, publicacao, versoes
 from .comum import perguntar_ia, rodar
 
 AQUI = esteira.AQUI
@@ -42,9 +42,13 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     cfg["alvo_seg"] = alvo_seg
     videos = [str(Path(v).resolve()) for v in videos]
     origem = esteira.raiz(videos)
-    # ao acrescentar vídeos, o projeto continua: leva pedidos, textos e thumbnail
+    # o projeto continua: pedidos e histórico da thumbnail passam para a versão nova.
+    # Título, descrição, legendas e thumbnail dependem do vídeo final, que vai mudar.
     anterior = anterior or ultimo_projeto(videos)
-    estado = carregar(anterior) if anterior else {"pedidos": {}, "itens": {}}
+    estado = carregar(anterior) if anterior else {"pedidos": {}}
+    estado = {k: v for k, v in estado.items()
+              if k in ("pedidos", "fundos_usados", "fundos_vistos", "frases_usadas")}
+    estado["itens"] = {}
     if pedido:
         estado["pedidos"].setdefault("video", []).append(pedido)
     pasta = esteira.nova_saida(origem, tipo)
@@ -54,15 +58,6 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
                         for c in clipes]
     if anterior:
         cortes.herdar_revisados(anterior, pasta)
-    # leva a thumbnail e o texto já aprovados para a pasta nova
-    imagem = estado["itens"].get("thumbnail")
-    if imagem:
-        copiar_thumbs(anterior, pasta)
-    for tipo in TEXTOS:
-        if estado["itens"].get(tipo):
-            gravar_texto(pasta, tipo, estado["itens"][tipo])
-    for velho in ("tempos", "tempos_erro"):
-        estado.pop(velho, None)
     estado.update(videos=videos, projeto=projeto, criado=time.time(),
                   duracao=sum(c["fim"] - c["ini"] for c in clipes))
     # sem alvo, vale o tamanho real; com alvo, a estimativa feita antes de encurtar
@@ -71,22 +66,10 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     return pasta
 
 
-def copiar_thumbs(anterior, pasta):
-    """Leva as thumbnails e camadas para a versão nova, já na organização atual."""
-    for jpg in caminhos.thumbs(anterior).glob("thumbnail_*.jpg"):
-        nome = jpg.stem
-        if nome.endswith("_quadro"):
-            continue
-        shutil.copy(jpg, caminhos.thumbs(pasta, True) / jpg.name)
-        destino = caminhos.camadas(pasta, nome, True)
-        for arq in [caminhos.ora(anterior, nome)] + [caminhos.camadas(anterior, nome) / f"{c}.png"
-                                                    for c in ("fundo", "logo", "texto")]:
-            if arq.is_file():
-                shutil.copy(arq, destino / arq.name)
-
-
 def gravar_texto(pasta, tipo, texto):
-    """O arquivo .txt da descrição leva também o texto fixo do canal."""
+    """O arquivo .txt da descrição leva também os capítulos e o texto fixo do canal."""
+    if tipo == "descricao":
+        texto = publicacao.com_capitulos(texto, (carregar(pasta) or {}).get("capitulos"))
     fixo = AQUI / "estilo" / "canal.txt"
     if tipo == "descricao" and fixo.exists():
         texto = f"{texto}\n\n{fixo.read_text(encoding='utf-8').strip()}".strip()
@@ -94,6 +77,11 @@ def gravar_texto(pasta, tipo, texto):
 
 
 def resumo(estado):
+    finais = estado.get("falas_finais")
+    if finais:  # amostra do vídeo final inteiro, não só do começo
+        linhas = [f["texto"] for f in finais]
+        passo = max(1, -(-len("\n".join(linhas)) // 9000))
+        return "\n".join(linhas[::passo])[:9000]
     return "\n".join(c["fala"] or c["visao"] for c in estado["clipes"])[:9000]
 
 
@@ -110,7 +98,21 @@ def gerar_texto(pasta, tipo, pedido=""):
             "\n\nEscreva outra, sem imitar o estilo da anterior. Valem só os pedidos atuais."
     texto = perguntar_ia(cfg, TEXTOS[tipo], usuario).strip().strip('"')
     estado["itens"][tipo] = texto
+    salvar(pasta, estado)
     gravar_texto(pasta, tipo, texto)
+    if tipo == "descricao" and estado.get("falas_finais") and not estado.get("capitulos"):
+        estado["capitulos"] = publicacao.capitulos(cfg, estado["falas_finais"],
+                                                   estado["duracao_final"])
+        salvar(pasta, estado)
+        gravar_texto(pasta, tipo, texto)
+
+
+def preparar_final(pasta, video):
+    """Transcreve o vídeo final. O que foi feito para outro arquivo deixa de valer."""
+    cfg, estado = esteira.carregar_config(), carregar(pasta)
+    falas, duracao = publicacao.transcrever(cfg, video, AQUI / "cache")
+    estado.update(final=str(video), falas_finais=falas, duracao_final=duracao, itens={})
+    estado.pop("capitulos", None)
     salvar(pasta, estado)
 
 
@@ -178,7 +180,10 @@ def quadros_para_escolher(cfg, estado, temp, quantos=8):
 
 def assunto(estado):
     """Título e amostra do vídeo inteiro, não só do começo."""
-    partes = [f"{c['visao']} | {c['fala']}"[:300] for c in estado["clipes"]]
+    if estado.get("falas_finais"):
+        partes = [resumo(estado)[:4500]]
+    else:
+        partes = [f"{c['visao']} | {c['fala']}"[:300] for c in estado["clipes"]]
     passo = max(1, -(-len(partes) // 14))
     titulo = estado["itens"].get("titulo", "")
     return (f"TÍTULO: {titulo}\n" if titulo else "") + "VÍDEO:\n" + "\n".join(partes[::passo])[:4500]

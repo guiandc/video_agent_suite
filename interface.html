@@ -3,7 +3,7 @@
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;overflow:hidden;height:100vh;display:flex;font:15px system-ui;background:#15171c;color:#e8e8e8}
 nav{width:200px;flex:none;background:#1b1e25;padding:16px 10px;display:flex;flex-direction:column;gap:4px}
-nav b{padding:0 10px 12px}
+nav b{padding:0 10px 12px}nav .etapa{padding:10px 10px 2px;text-transform:uppercase;font-size:11px}
 nav button{background:none;text-align:left}nav button.ativo{background:#2c3342}
 main{flex:1;min-width:0;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:12px;padding:14px 24px;border-bottom:1px solid #2a2e37}
@@ -112,13 +112,16 @@ const telas={
  arquivos:{nome:"Arquivos"},
  roteiro:{nome:"Roteiro",item:"video",dica:"Ex.: comece pela montagem do PC (o vídeo é montado de novo)"},
  video:{nome:"Vídeo",item:"video",semchat:true},
- legendas:{nome:"Legendas",item:"legendas",semchat:true},
+ relatorio:{nome:"Relatório"},
+ final:{nome:"Vídeo final"},
  titulo:{nome:"Título",item:"titulo",dica:"Ex.: sem emoji"},
  descricao:{nome:"Descrição",item:"descricao",dica:"Ex.: deixe mais curta"},
- thumbnail:{nome:"Thumbnail",item:"thumbnail",semchat:true},
- relatorio:{nome:"Relatório"}};
+ legendas:{nome:"Legendas",item:"legendas",semchat:true},
+ thumbnail:{nome:"Thumbnail",item:"thumbnail",semchat:true}};
 let idioma="pt",tela="arquivos",estado=null,rascunhos={},enviado=null,desenhado="",partes={};
-for(const k in telas){const b=document.createElement("button"),i=document.createElement("span");b.append(i,telas[k].nome);b.dataset.tela=k;b.onclick=()=>abrir(k);menu.append(b)}
+for(const k in telas){const b=document.createElement("button"),i=document.createElement("span");b.append(i,telas[k].nome);b.dataset.tela=k;b.onclick=()=>abrir(k);
+ if(k=="arquivos"||k=="final"){const s=document.createElement("small");s.className="etapa";s.textContent=k=="final"?"2. Publicação":"1. Edição";menu.append(s)}
+ menu.append(b)}
 function abrir(k){rascunhos[tela]=pedido.value;tela=k;pedido.value=rascunhos[k]||"";desenhado="";erro.textContent="";mostrar(estado)}
 
 async function enviar(url,dados){
@@ -133,11 +136,15 @@ pedido.onkeydown=e=>{if(e.key=="Enter"&&!e.shiftKey){e.preventDefault();conversa
 recarregar.onclick=()=>{const i=telas[tela].item;
  if(i=="video"&&estado.pasta&&!confirm("Montar o vídeo de novo? Pode demorar."))return;pedir(i,"")};
 
-// antes do primeiro processamento, só Arquivos abre
+// antes do primeiro processamento só Arquivos abre; a publicação espera o vídeo final
 function travada(e,k){
  if(k=="arquivos")return false;
  if(!e.pasta)return true;
- return k!="video"&&!!e.ocupado&&!(k=="roteiro"?e.roteiro:k=="relatorio"?e.relatorio:k=="legendas"?e.legendas.pt:e.itens[k])}
+ if(k=="video")return false;
+ const tem=k=="roteiro"?e.roteiro:k=="relatorio"?e.relatorio:k=="legendas"?e.legendas.pt:e.itens[k];
+ if(k=="roteiro"||k=="relatorio")return !!e.ocupado&&!tem;
+ if(k=="final")return false;
+ return !tem&&(!e.final||!!e.ocupado)}
 function mostrar(e){
  if(!e)return;estado=e;if(travada(e,tela)){tela="arquivos";pedido.value=rascunhos[tela]||""}const t=telas[tela];
  versao_inicio.textContent=versao_menu.textContent="v"+e.versao;
@@ -147,12 +154,12 @@ function mostrar(e){
  if(e.erro){erro.textContent=e.erro;
   if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
  // só redesenha quando algo muda, para não atrapalhar quem está digitando
- const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.legendas,idioma,e.arquivos,e.raiz,e.tempo,e.versoes,e.ocupado]);
+ const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.legendas,idioma,e.final,e.arquivos,e.raiz,e.tempo,e.versoes,e.ocupado]);
  if(chave==desenhado)return;desenhado=chave;
  titulo_tela.textContent=t.nome;
  menu.querySelectorAll("[data-tela]").forEach(b=>{b.classList.toggle("ativo",b.dataset.tela==tela);const s=e.etapas[b.dataset.tela];
   b.firstChild.className="icone "+s;b.disabled=travada(e,b.dataset.tela);
-  b.title=b.disabled&&s!="rodando"?"Disponível depois do processamento":{pendente:"Não iniciado",rodando:"Executando",feito:"Concluído"}[s]});
+  b.title=b.disabled&&s!="rodando"?(["arquivos","roteiro","video","relatorio","final"].includes(b.dataset.tela)?"Disponível depois do processamento":"Disponível depois de escolher o vídeo final"):{pendente:"Não iniciado",rodando:"Executando",feito:"Concluído"}[s]});
  aba_video.hidden=tela!="video";
  arquivos.hidden=tela!="arquivos";recarregar.hidden=!t.item;chat.hidden=!t.item||!!t.semchat;
  recarregar.title=t.item=="video"?"Montar o vídeo de novo":"Gerar outra versão";
@@ -172,7 +179,8 @@ function mostrar(e){
  previa.replaceChildren();const thumb=e.itens.thumbnail;
  const temthumb=tela=="thumbnail"&&!!thumb;gimp.hidden=!temthumb;
  if(temthumb){const i=new Image();i.src="/imagem/"+thumb.arquivo+"?"+e.thumb_data;previa.append(i);nome_thumb.textContent=thumb.arquivo}
- if(tela=="legendas")desenharLegendas(e);
+ if(tela=="final")desenharFinal(e);
+ else if(tela=="legendas")desenharLegendas(e);
  else if(tela!="arquivos"&&tela!="video"&&!temthumb){
   const texto=tela=="roteiro"?e.roteiro:tela=="relatorio"?e.relatorio:tela=="thumbnail"?"":e.itens[tela];
   const p=document.createElement(texto?"pre":"p");
@@ -222,13 +230,17 @@ function cartaoArquivo(v,ocupado){
  if(v.processado){const s=texto("span","✓ Processado");s.className="selo";d.append(s)}
  return d}
 const minutos=m=>{const s=Math.round(m*60);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+function desenharFinal(e){
+ previa.append(texto("p","Edite no DaVinci, exporte o vídeo pronto e escolha o arquivo aqui. Título, descrição com capítulos, legendas e thumbnail são feitos a partir dele. Se exportar de novo, escolha de novo: esses itens são refeitos."));
+ if(e.final)previa.append(texto("p",`Vídeo final: ${e.final.arquivo} (${relogio_de(e.final.duracao)})`));
+ const b=botao(e.final?"Escolher outro vídeo final":"Escolher vídeo final",()=>enviar("/final",{}));previa.append(b)}
 function desenharLegendas(e){
  const linha=document.createElement("div");linha.className="chips";
  for(const [k,nome] of [["pt","Português"],["en","English"]]){
   const b=botao(nome,()=>{idioma=k;desenhado="";mostrar(estado)});b.className="chip"+(idioma==k?" marcado":"");linha.append(b)}
  const abre=botao("Abrir pasta das legendas",()=>enviar("/pasta_legendas",{}));abre.className="chip";linha.append(abre);previa.append(linha);
  const t=e.legendas[idioma];
- previa.append(texto(t?"pre":"p",t||(e.legendas.pt?"A legenda em inglês precisa ser atualizada: clique em ⟳.":"Sem legendas nesta versão. Clique em ⟳ para gerar.")))}
+ previa.append(texto(t?"pre":"p",t||(e.legendas.pt?"A legenda em inglês precisa ser atualizada: clique em ⟳.":"Sem legendas nesta versão. Escolha o vídeo final.")))}
 function desenharVersoes(e){
  const l=e.versoes,resumo=versoes.querySelector("summary"),caixa=versoes.querySelector("div");
  versoes.hidden=!l.length;caixa.replaceChildren();if(!l.length)return;

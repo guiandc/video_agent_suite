@@ -45,9 +45,8 @@ def escrever(pasta, montagem):
                                  encoding="utf-8")
 
 
-def guardar(pasta, videos, infos, clipes, frases, musicas, falas=()):
-    # falas: os trechos curtos da transcrição, usados nas legendas
-    escrever(pasta, {"videos": videos, "clipes": clipes, "musicas": musicas, "falas": list(falas),
+def guardar(pasta, videos, infos, clipes, frases, musicas):
+    escrever(pasta, {"videos": videos, "clipes": clipes, "musicas": musicas,
                      "removidos": sobras(videos, infos, clipes, frases), "restaurados": []})
 
 

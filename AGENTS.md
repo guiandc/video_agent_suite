@@ -101,3 +101,4 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
 - 25/12/2026: arquivos de cada versão organizados por pasta, definido em `agentes/caminhos.py`; versões antigas não são movidas (v1.3.0).
 - 25/12/2026: primeiro processamento sempre automático (pré-filtro); só depois o dono escolhe a duração e reprocessa (v1.5.0).
 - 25/12/2026: legendas .srt em português e inglês (`agentes/legendas.py`); tempos calculados por código, IA só traduz (v1.6.0).
+- 25/12/2026: duas etapas. Edição (arquivos, roteiro, vídeo, relatório) e Publicação, a partir do vídeo final exportado: título, descrição com capítulos, legendas, thumbnail (v1.7.0).

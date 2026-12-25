@@ -104,8 +104,7 @@ def montar_video(cfg, videos, pasta, com_musica=True):
 
     cab = [f"# Relatório\n\nDuração final: {pos / 60:.1f} min, {len(clipes)} cortes"]
     cab += [f'- música {m["nome"]} a partir de {m["inicio"]:.0f}s ({m["nivel"]})' for m in musicas]
-    montagem.guardar(pasta, videos, [a[1] for a in analises], clipes, frases, musicas,
-                     [a[2] for a in analises])
+    montagem.guardar(pasta, videos, [a[1] for a in analises], clipes, frases, musicas)
 
     caminhos.arq(pasta, "relatorio.md", True).write_text("\n".join(cab + relatorio), encoding="utf-8")
     return clipes

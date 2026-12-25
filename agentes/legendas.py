@@ -1,6 +1,6 @@
 """Legendas .srt em português e inglês. Os tempos vêm da linha do tempo, nunca da IA."""
 import json, re
-from . import caminhos, cortes
+from . import caminhos
 from .comum import perguntar_ia
 
 MAXIMO = 84  # caracteres na tela: duas linhas de 42
@@ -24,35 +24,12 @@ def pedacos(fala):
         inicio = fim
 
 
-def montar(m):
-    """[(início, fim, texto)] no tempo do vídeo editado, com os mesmos quadros do FCPXML."""
-    clipes = cortes.montar(m)
-    if not clipes:
-        return []
-    fps = clipes[0]["info"]["fps"]
-    falas = {v: [p for f in lista for p in pedacos(f)] for v, lista in zip(m["videos"], m["falas"])}
-    linhas, pos = [], 0
-    for c in clipes:
-        ini = round(c["ini"] * fps)
-        fim = min(round(c["fim"] * fps), int(c["info"]["duracao"] * fps))
-        if fim <= ini:
-            continue
-        for n, (a, b, texto) in enumerate(falas.get(c["video"], [])):
-            de, ate = max(a, float(ini / fps)), min(b, float(fim / fps))
-            if ate - de < min(0.25, (b - a) / 2):
-                continue
-            x = float((pos - ini) / fps) + de
-            y = x + ate - de
-            chave = (c["video"], n)
-            # a mesma fala dividida em dois clipes seguidos vira uma legenda só
-            if linhas and linhas[-1][3] == chave and x - linhas[-1][1] < 0.3:
-                linhas[-1][1] = y
-            else:
-                linhas.append([x, y, texto, chave])
-        pos += fim - ini
+def montar(falas):
+    """[(início, fim, texto)] a partir da transcrição do vídeo final."""
+    linhas = [list(p) for f in falas for p in pedacos(f)]
     for atual, proxima in zip(linhas, linhas[1:]):
         atual[1] = min(atual[1], proxima[0])
-    return [(x, y, t) for x, y, t, _ in linhas if y > x]
+    return [(a, b, t) for a, b, t in linhas if b > a]
 
 
 def hora(s):
@@ -80,24 +57,20 @@ def traducoes(cfg, textos, memoria):
                     memoria[t] = " ".join(dados[str(n)].split())
 
 
-def gerar(cfg, pasta, traduzir=True, refazer=False):
-    """Grava as duas legendas. Com traduzir=False não chama a IA: se faltar alguma linha em
-    inglês, apaga a legenda em inglês para não sobrar uma fora de sincronia."""
-    m = cortes.ler(pasta)
-    if not m or "falas" not in m:
-        raise RuntimeError("Monte o vídeo de novo para gerar as legendas.")
-    linhas = montar(m)
+def gerar(cfg, pasta, falas, refazer=False):
+    """Grava as duas legendas. A em inglês só é gravada se estiver completa."""
+    linhas = montar(falas)
     caminhos.arq(pasta, "legendas_pt.srt", True).write_text(srt(linhas), encoding="utf-8")
     ingles = caminhos.arq(pasta, "legendas_en.srt", True)
     ingles.unlink(missing_ok=True)
+    if not cfg.get("usar_ia"):
+        return
     guardado = caminhos.arq(pasta, "traducoes.json", True)
     memoria = json.loads(guardado.read_text(encoding="utf-8")) \
         if guardado.exists() and not refazer else {}
-    if traduzir and cfg.get("usar_ia"):
-        traducoes(cfg, [t for _, _, t in linhas], memoria)
-        guardado.write_text(json.dumps(memoria, ensure_ascii=False), encoding="utf-8")
-    if all(t in memoria for _, _, t in linhas) and (memoria or not linhas):
-        ingles.write_text(srt([(a, b, memoria[t]) for a, b, t in linhas]), encoding="utf-8")
-    elif traduzir and cfg.get("usar_ia"):
+    traducoes(cfg, [t for _, _, t in linhas], memoria)
+    guardado.write_text(json.dumps(memoria, ensure_ascii=False), encoding="utf-8")
+    if not all(t in memoria for _, _, t in linhas):
         raise RuntimeError("A legenda em português ficou pronta, mas a IA não traduziu todas as "
                            "linhas. Clique em ⟳ para tentar de novo.")
+    ingles.write_text(srt([(a, b, memoria[t]) for a, b, t in linhas]), encoding="utf-8")

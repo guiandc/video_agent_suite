@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
 from agentes import cortes, davinci, estudio, projeto, registro, tempo, versoes
-from agentes import caminhos, legendas
+from agentes import caminhos, legendas, publicacao
 from agentes.comum import info_video, rodar
 
 AQUI = Path(__file__).resolve().parent
@@ -23,6 +23,16 @@ def escolher_videos():
               "sys.stdout.buffer.write('\\n'.join(a).encode('utf-8'))")
     saida = subprocess.run([sys.executable, "-c", codigo], capture_output=True).stdout.decode("utf-8")
     return [str(Path(v).resolve()) for v in saida.splitlines() if v]
+
+
+def escolher_final():
+    codigo = ("import sys,tkinter as tk;from tkinter import filedialog as f;r=tk.Tk();"
+              "r.withdraw();r.attributes('-topmost',True);"
+              "a=f.askopenfilename(title='Selecione o vídeo final exportado',"
+              "filetypes=[('Vídeos','*.mp4 *.mov *.mkv *.m4v')]);"
+              "sys.stdout.buffer.write(str(a or '').encode('utf-8'))")
+    saida = subprocess.run([sys.executable, "-c", codigo], capture_output=True).stdout.decode("utf-8")
+    return str(Path(saida.strip()).resolve()) if saida.strip() else ""
 
 
 def escolher_projeto():
@@ -76,21 +86,34 @@ def executar(dados):
             situacao["ocupado"] = "Calculando a duração recomendada..."
             situacao["etapa"] = "tempo"
             sugerir_tempos(situacao["pasta"])
-        nomes = {"titulo": "título", "descricao": "descrição", "thumbnail": "thumbnail",
-                 "legendas": "legendas em português e inglês"}
-        # o vídeo refeito ganha uma pasta nova, que precisa das próprias legendas
-        fila = list(nomes) if acao == "tudo" else ["legendas"] if acao == "video" \
-            else [acao] if acao in nomes else []
-        for item in fila:
+        if acao == "publicar":
+            situacao["ocupado"] = "Transcrevendo o vídeo final (pode demorar)..."
+            situacao["etapa"] = "final"
+            estudio.preparar_final(situacao["pasta"], dados["video"])
+        nomes = {"titulo": "título", "descricao": "descrição e capítulos",
+                 "legendas": "legendas em português e inglês", "thumbnail": "thumbnail"}
+        falhas = []
+        for item in (list(nomes) if acao == "publicar" else [acao] if acao in nomes else []):
             situacao["ocupado"] = f"Gerando {nomes[item]}..."
             situacao["etapa"] = item
-            if item == "legendas":
-                legendas.gerar(esteira.carregar_config(), situacao["pasta"],
-                               refazer=acao == "legendas" and bool(ver_legendas(situacao["pasta"])["en"]))
-            elif item == "thumbnail":
-                estudio.gerar_thumbnail(situacao["pasta"])
-            else:
-                estudio.gerar_texto(situacao["pasta"], item, "" if acao == "tudo" else pedido)
+            try:  # uma falha não impede os outros itens
+                if item == "legendas":
+                    falas = estudio.carregar(situacao["pasta"]).get("falas_finais")
+                    if falas is None:
+                        raise RuntimeError("Escolha o vídeo final primeiro.")
+                    legendas.gerar(esteira.carregar_config(), situacao["pasta"], falas,
+                                   refazer=acao == "legendas"
+                                   and bool(ver_legendas(situacao["pasta"])["en"]))
+                elif item == "thumbnail":
+                    estudio.gerar_thumbnail(situacao["pasta"])
+                else:
+                    estudio.gerar_texto(situacao["pasta"], item,
+                                        "" if acao == "publicar" else pedido)
+            except Exception as e:
+                traceback.print_exc()
+                falhas.append(f"{item}: {e}")
+        if falhas:
+            raise RuntimeError("\n".join(falhas))
     except Exception as e:
         traceback.print_exc()
         situacao["erro"] = str(e)
@@ -221,7 +244,9 @@ def arquivos():
     if not raiz:
         return []
     lista = [(projeto.relativo(v, raiz), True) for v in situacao["videos"]]
-    lista += [(n, False) for n in projeto.de_fora(raiz, situacao["videos"])]
+    finais = projeto.finais(situacao["projeto"])
+    lista += [(n, False) for n in projeto.de_fora(raiz, situacao["videos"])
+              if str((raiz / n).resolve()) not in finais]
     estado = estudio.carregar(situacao["pasta"]) if situacao["pasta"] else None
     feitos = projeto.nomes(estado["videos"]) if estado else set()
     return [{"nome": n, "incluido": dentro, "processado": Path(n).name in feitos,
@@ -270,6 +295,8 @@ def etapas(estado):
         res["video"] = "rodando"
     res["legendas"] = "rodando" if agora == "legendas" else \
         "feito" if pasta and caminhos.arq(pasta, "legendas_pt.srt").exists() else "pendente"
+    res["final"] = "rodando" if agora == "final" else \
+        "feito" if estado.get("falas_finais") is not None else "pendente"
     for item in ("titulo", "descricao", "thumbnail"):
         res[item] = "rodando" if agora == item else \
             "feito" if estado.get("itens", {}).get(item) else "pendente"
@@ -299,12 +326,6 @@ def procurar_gimp():
     achados = [p for base in pastas if base for p in Path(base).glob("GIMP*/bin/gimp-[0-9]*.exe")
                if "console" not in p.name]
     return max(achados, default=None)
-
-
-def atualizar_legendas(pasta):
-    """Os cortes mudaram: refaz os tempos sem chamar a IA."""
-    if (cortes.ler(pasta) or {}).get("falas") is not None:
-        legendas.gerar(esteira.carregar_config(), pasta, traduzir=False)
 
 
 def ver_legendas(pasta):
@@ -338,6 +359,14 @@ VERSAO = (AQUI / "VERSAO").read_text(encoding="utf-8").strip()
 TELA = (AQUI / "interface.html").read_bytes()
 
 
+def itens_da_tela(estado):
+    """A descrição aparece já com os capítulos."""
+    itens = dict(estado.get("itens", {}))
+    if itens.get("descricao"):
+        itens["descricao"] = publicacao.com_capitulos(itens["descricao"], estado.get("capitulos"))
+    return itens
+
+
 def ver_estado():
     pasta = situacao["pasta"]
     estado = (estudio.carregar(pasta) if pasta else None) or {}
@@ -350,7 +379,9 @@ def ver_estado():
             "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "versoes": ver_versoes(), "tempo": ver_tempo(pasta, estado),
             "ocupado": situacao["ocupado"], "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
             "xml": str(caminhos.arq(pasta, "timeline.fcpxml")) if pasta else "",
-            "pasta": str(pasta or ""), "itens": estado.get("itens", {}),
+            "pasta": str(pasta or ""), "itens": itens_da_tela(estado),
+            "final": {"arquivo": Path(estado["final"]).name, "duracao": estado["duracao_final"]}
+                     if estado.get("final") else None,
             "pedidos": estado.get("pedidos", {}),
             "roteiro": roteiro.read_text(encoding="utf-8") if roteiro and roteiro.exists() else "",
             "relatorio": relatorio.read_text(encoding="utf-8") if relatorio and relatorio.exists() else ""}
@@ -518,10 +549,24 @@ class Pagina(BaseHTTPRequestHandler):
                     projeto.revisar(situacao["projeto"], nome)
                 else:
                     cortes.devolver_video(situacao["pasta"], nome)
-                    atualizar_legendas(situacao["pasta"])
             except Exception as e:
                 situacao["erro"] = str(e)
             finally:
+                trava.release()
+        elif self.path == "/final" and situacao["pasta"]:
+            try:
+                video = escolher_final()
+                if video and Path(video).name in projeto.nomes(situacao["videos"]):
+                    raise RuntimeError("Escolha o vídeo exportado do DaVinci, não uma gravação bruta.")
+                if video:
+                    projeto.anotar_final(situacao["projeto"], video)
+                    situacao["ocupado"] = "Começando..."
+                    threading.Thread(target=executar, args=({"acao": "publicar", "video": video},),
+                                     daemon=True).start()
+                else:
+                    trava.release()
+            except Exception as e:
+                situacao["erro"] = str(e)
                 trava.release()
         elif self.path == "/pasta_legendas" and situacao["pasta"]:
             try:
@@ -578,7 +623,6 @@ class Pagina(BaseHTTPRequestHandler):
             try:
                 if self.path == "/cortes":
                     cortes.alternar(situacao["pasta"], int(dados["id"]))
-                    atualizar_legendas(situacao["pasta"])
                 elif self.path == "/revisado":
                     cortes.revisar(situacao["pasta"], int(dados["id"]))
                 elif self.path == "/gimp":
