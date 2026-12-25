@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
 from agentes import cortes, davinci, estudio, projeto, registro, tempo, versoes
-from agentes import andamento, caminhos, giro, legendas, publicacao
+from agentes import andamento, caminhos, giro, legendas
 from agentes.comum import info_video, rodar
 
 AQUI = Path(__file__).resolve().parent
@@ -95,7 +95,7 @@ def executar(dados):
             situacao["ocupado"] = "Transcrevendo o vídeo final (pode demorar)..."
             situacao["etapa"] = "final"
             estudio.preparar_final(situacao["pasta"], dados["video"])
-        nomes = {"titulo": "título", "descricao": "descrição e capítulos",
+        nomes = {"titulo": "título", "descricao": "descrição e capítulos", "tags": "tags",
                  "legendas": "legendas em português e inglês", "thumbnail": "thumbnail"}
         falhas = []
         for item in (list(nomes) if acao == "publicar" else [acao] if acao in nomes else []):
@@ -316,7 +316,7 @@ def etapas(estado):
         "feito" if pasta and caminhos.arq(pasta, "legendas_pt.srt").exists() else "pendente"
     res["final"] = "rodando" if agora == "final" else \
         "feito" if estado.get("falas_finais") is not None else "pendente"
-    for item in ("titulo", "descricao", "thumbnail"):
+    for item in ("titulo", "descricao", "tags", "thumbnail"):
         res[item] = "rodando" if agora == item else \
             "feito" if estado.get("itens", {}).get(item) else "pendente"
     return res
@@ -379,10 +379,10 @@ TELA = (AQUI / "interface.html").read_bytes()
 
 
 def itens_da_tela(estado):
-    """A descrição aparece já com os capítulos."""
+    """A descrição aparece como vai para o YouTube, para o Copiar levar tudo."""
     itens = dict(estado.get("itens", {}))
     if itens.get("descricao"):
-        itens["descricao"] = publicacao.com_capitulos(itens["descricao"], estado.get("capitulos"))
+        itens["descricao"] = estudio.descricao_completa(itens["descricao"], estado.get("capitulos"))
     return itens
 
 

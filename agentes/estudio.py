@@ -13,7 +13,24 @@ TEXTOS = {
               "vídeo. Responda só com o título.",
     "descricao": "Escreva UMA descrição de YouTube em português do Brasil, com 2 parágrafos curtos. "
                  "Não invente fatos nem links. Responda só com a descrição.",
+    "tags": "Escreva de 10 a 15 tags de YouTube em português do Brasil, fiéis ao vídeo, da mais "
+            "importante para a menos. Sem # e sem inventar assuntos. Responda só com as tags, "
+            "separadas por vírgula.",
 }
+
+
+def limpar_tags(texto, limite=500):
+    """Separadas por vírgula, sem repetir e dentro do limite do YouTube."""
+    tags, vistas, total = [], set(), 0
+    for tag in texto.replace("\n", ",").split(","):
+        tag = " ".join(tag.strip(" \t\"'#.-*<>").split())
+        # o YouTube conta a vírgula e, em tag com espaço, também duas aspas
+        custo = len(tag) + (2 if " " in tag else 0) + bool(tags)
+        if tag and tag.lower() not in vistas and total + custo <= limite:
+            tags.append(tag)
+            vistas.add(tag.lower())
+            total += custo
+    return ", ".join(tags)
 
 
 def carregar(pasta):
@@ -71,13 +88,18 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     return pasta
 
 
-def gravar_texto(pasta, tipo, texto):
-    """O arquivo .txt da descrição leva também os capítulos e o texto fixo do canal."""
-    if tipo == "descricao":
-        texto = publicacao.com_capitulos(texto, (carregar(pasta) or {}).get("capitulos"))
+def descricao_completa(texto, capitulos):
+    """Como vai para o YouTube: com os capítulos e o texto fixo do canal."""
+    texto = publicacao.com_capitulos(texto, capitulos)
     fixo = AQUI / "estilo" / "canal.txt"
-    if tipo == "descricao" and fixo.exists():
+    if fixo.exists():
         texto = f"{texto}\n\n{fixo.read_text(encoding='utf-8').strip()}".strip()
+    return texto
+
+
+def gravar_texto(pasta, tipo, texto):
+    if tipo == "descricao":
+        texto = descricao_completa(texto, (carregar(pasta) or {}).get("capitulos"))
     caminhos.arq(pasta, f"{tipo}.txt", True).write_text(texto, encoding="utf-8")
 
 
@@ -102,6 +124,10 @@ def gerar_texto(pasta, tipo, pedido=""):
         usuario += "\n\nAjuste só o que foi pedido." if pedido else \
             "\n\nEscreva outra, sem imitar o estilo da anterior. Valem só os pedidos atuais."
     texto = perguntar_ia(cfg, TEXTOS[tipo], usuario).strip().strip('"')
+    if tipo == "tags":
+        texto = limpar_tags(texto)
+        if not texto:
+            raise RuntimeError("A IA não devolveu tags. Clique em ⟳ para tentar de novo.")
     estado["itens"][tipo] = texto
     salvar(pasta, estado)
     gravar_texto(pasta, tipo, texto)

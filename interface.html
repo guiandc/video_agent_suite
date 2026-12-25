@@ -15,6 +15,7 @@ button:disabled{opacity:.4;cursor:default}
 #recarregar{font-size:20px;line-height:1;padding:8px 12px}
 input[type=text],textarea,select{background:#15171c;color:#eee;border:1px solid #444;border-radius:8px;padding:8px;font:inherit}
 img{display:block;max-width:100%;max-height:52vh;margin:0 auto;border-radius:8px;cursor:default}
+.copiar{display:block;margin:0 0 10px auto}
 pre{white-space:pre-wrap;font:inherit;line-height:1.5;background:#1f232b;border-radius:10px;padding:16px;margin:0}
 details{margin-top:14px;background:#1f232b;border-radius:10px;padding:10px 14px}details div{margin-top:8px}
 #chat{border-top:1px solid #2a2e37;padding:12px 24px}
@@ -128,6 +129,7 @@ const telas={
  final:{nome:"Vídeo final"},
  titulo:{nome:"Título",item:"titulo",dica:"Ex.: sem emoji"},
  descricao:{nome:"Descrição",item:"descricao",dica:"Ex.: deixe mais curta"},
+ tags:{nome:"Tags",item:"tags",dica:"Ex.: inclua o nome do jogo"},
  legendas:{nome:"Legendas",item:"legendas",semchat:true},
  thumbnail:{nome:"Thumbnail",item:"thumbnail",semchat:true}};
 let escolha=null,idioma="pt",tela="arquivos",estado=null,rascunhos={},enviado=null,desenhado="",partes={},ultima_linha="";
@@ -203,14 +205,16 @@ function mostrar(e){
  else if(tela!="arquivos"&&tela!="video"&&!temthumb&&!marcando){
   const texto=tela=="roteiro"?e.roteiro:tela=="relatorio"?e.relatorio:tela=="thumbnail"?"":e.itens[tela];
   const p=document.createElement(texto?"pre":"p");
-  p.textContent=texto||"Ainda não foi gerado.";previa.append(p)}
+  p.textContent=texto||"Ainda não foi gerado.";
+  if(texto&&["titulo","descricao","tags"].includes(tela))previa.append(botaoCopiar(texto));
+  previa.append(p)}
 
  historico.replaceChildren();
  (e.pedidos[t.item]||[]).forEach((p,n)=>{const b=document.createElement("div"),s=document.createElement("span"),x=document.createElement("button");
   b.className="balao";s.textContent=p.texto||p;x.textContent="✕";x.title="Remover este pedido";
   x.onclick=()=>enviar("/remover",{tipo:t.item,indice:n});b.append(s,x);historico.append(b)});
  historico.scrollTop=historico.scrollHeight;
- document.querySelectorAll("main button:not(#parar)").forEach(b=>b.disabled=!!e.ocupado);
+ document.querySelectorAll("main button:not(#parar):not(.copiar)").forEach(b=>b.disabled=!!e.ocupado);
  davinci.disabled=!!e.ocupado||!e.pasta;marca.disabled=!!e.ocupado;
 }
 // fica fora do redesenho geral: o relógio anda a cada atualização
@@ -225,6 +229,9 @@ function desenharAndamento(e){
   const agora=painel_videos.querySelector(".agora");if(agora)painel_videos.scrollTop=agora.offsetTop-painel_videos.offsetTop-20})}
 parar.onclick=()=>enviar("/cancelar",{});
 const botao=(texto,acao)=>{const b=document.createElement("button");b.textContent=texto;b.onclick=acao;return b};
+function botaoCopiar(t){
+ const b=botao("Copiar",async()=>{try{await navigator.clipboard.writeText(t);b.textContent="Copiado ✓"}catch{b.textContent="Não consegui copiar"}
+  setTimeout(()=>b.textContent="Copiar",2000)});b.className="copiar";return b}
 const relogio_de=s=>{s=Math.round(s);const d=x=>String(x).padStart(2,"0"),h=Math.floor(s/3600),m=Math.floor(s/60)%60;
  return h?`${h}:${d(m)}:${d(s%60)}`:`${m}:${d(s%60)}`};
 const tempo=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
