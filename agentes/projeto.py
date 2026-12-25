@@ -1,7 +1,7 @@
 """Arquivo .v-project: marca um projeto na pasta dos vídeos, para continuar depois."""
 import json, os, time
 from pathlib import Path
-from . import organizador
+from . import caminhos, organizador
 
 EXT = ".v-project"
 
@@ -59,7 +59,7 @@ def ler(arq):
     dados = json.loads(arq.read_text(encoding="utf-8"))
     raiz = arq.parent
     edicao = raiz / dados["edicao"] if dados["edicao"] else None
-    if edicao and not (edicao / "estado.json").is_file():
+    if edicao and not caminhos.arq(edicao, "estado.json").is_file():
         edicao = None
     return raiz, [achar_video(raiz, v) for v in dados["videos"]], edicao
 

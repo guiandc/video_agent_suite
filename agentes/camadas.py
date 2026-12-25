@@ -1,8 +1,9 @@
 """Monta a thumbnail em camadas e grava um .ora (OpenRaster), que o GIMP abre."""
-import base64, json, re, shutil, struct, zipfile
+import base64, json, re, shutil, struct, tempfile, zipfile
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 from .comum import rodar, perguntar_ia
+from . import caminhos
 
 L, A = 1920, 1080
 
@@ -50,9 +51,12 @@ def tamanho_png(arq):
 
 
 def montar(cfg, estilo, plano, quadro, pasta_estilo, pasta, nome):
-    """Grava <nome>.ora (camadas) e <nome>.jpg (como ficou) dentro de pasta."""
-    trabalho = pasta / f"{nome}_camadas"
-    trabalho.mkdir(exist_ok=True)
+    """Grava <nome>.jpg (como ficou), o <nome>.ora do GIMP e uma imagem por camada."""
+    with tempfile.TemporaryDirectory() as temp:
+        _montar(cfg, estilo, plano, quadro, pasta_estilo, pasta, nome, Path(temp))
+
+
+def _montar(cfg, estilo, plano, quadro, pasta_estilo, pasta, nome, trabalho):
     ff = [cfg["ffmpeg"], "-y"]
     fundo = trabalho / "fundo.png"
     rodar(ff + ["-i", quadro, "-vf", f"scale={L}:{A}:force_original_aspect_ratio=increase,"
@@ -92,8 +96,11 @@ def montar(cfg, estilo, plano, quadro, pasta_estilo, pasta, nome):
     if filtros:
         cmd += ["-filter_complex", ";".join(filtros), "-map", atual]
     rodar(cmd + ["-frames:v", "1", junto])
-    rodar(ff + ["-i", junto, "-q:v", "2", pasta / f"{nome}.jpg"])
-    escrever_ora(pasta / f"{nome}.ora", lista, junto, cfg)
+    rodar(ff + ["-i", junto, "-q:v", "2", caminhos.thumbs(pasta, True) / f"{nome}.jpg"])
+    destino = caminhos.camadas(pasta, nome, True)
+    for _, arq, _, _ in lista:  # o resto da pasta temporária é descartado
+        shutil.copy(arq, destino / arq.name)
+    escrever_ora(caminhos.ora(pasta, nome), lista, junto, cfg)
 
 
 def escrever_ora(destino, lista, junto, cfg):

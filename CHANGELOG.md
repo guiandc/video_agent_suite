@@ -2,6 +2,11 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.3.0 (25/12/2026)
+- Cada versão organizada em `video/`, `roteiro/`, `textos/`, `thumbnail/` (com `camadas/`), `relatorio.md` e `_sistema/`.
+- Os arquivos de trabalho da thumbnail são apagados depois do uso.
+- Versões antigas continuam abrindo como estão.
+
 ## 1.2.1 (24/12/2026)
 - Thumbnail: removidos os botões de fundo e frase; o ⟳ do topo gera os dois.
 - Fundo: quadros nítidos e diferentes dos já usados; a IA escolhe o que explica o vídeo.

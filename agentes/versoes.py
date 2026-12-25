@@ -1,6 +1,7 @@
 """Cada processamento é uma versão: edicao/<tipo>-vN. O número só aumenta."""
 import json, re
 from pathlib import Path
+from . import caminhos
 
 TIPOS = ("full", "rec", "short", "mid", "long", "custom")
 
@@ -12,7 +13,8 @@ def numero(pasta):
 
 def pastas(raiz):
     """Da mais nova para a mais antiga (as de antes, com nome de data, ficam no fim)."""
-    return sorted((p for p in (Path(raiz) / "edicao").glob("*") if p.is_dir()),
+    return sorted((p for p in (Path(raiz) / "edicao").glob("*")
+                   if p.is_dir() and p.name not in ("_sistema", "previas")),
                   key=lambda p: (numero(p), p.name), reverse=True)
 
 
@@ -25,7 +27,7 @@ def do_projeto(raiz, projeto, videos):
     """Versões de um projeto; a pasta edicao pode ter as de outros."""
     nomes = {Path(v).name for v in videos}
     for pasta in pastas(raiz):
-        arq = pasta / "estado.json"
+        arq = caminhos.arq(pasta, "estado.json")
         if not arq.is_file():
             continue
         estado = json.loads(arq.read_text(encoding="utf-8"))

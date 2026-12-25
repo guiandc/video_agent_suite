@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
 from agentes import cortes, davinci, estudio, projeto, registro, tempo, versoes
+from agentes import caminhos
 from agentes.comum import info_video, rodar
 
 AQUI = Path(__file__).resolve().parent
@@ -92,7 +93,7 @@ def executar(dados):
 
 def abrir_davinci(pasta):
     """Grava o script do projeto no menu do DaVinci e abre o programa."""
-    xml = pasta / "timeline.fcpxml"
+    xml = caminhos.arq(pasta, "timeline.fcpxml")
     if sys.platform != "win32" or not xml.exists():
         raise RuntimeError("Gere o vídeo primeiro (o botão funciona no Windows).")
     exe = Path(esteira.carregar_config().get("resolve_exe")
@@ -162,7 +163,9 @@ def ver_tempo(pasta, estado):
 def sugerir_tempos(pasta):
     """Uma falha não estraga o vídeo: fica anotada para a tela mostrar o motivo."""
     estado = estudio.carregar(pasta)
-    ler = lambda nome: (pasta / nome).read_text(encoding="utf-8") if (pasta / nome).exists() else ""
+    def ler(nome):
+        arq = caminhos.arq(pasta, nome)
+        return arq.read_text(encoding="utf-8") if arq.exists() else ""
     try:
         m = cortes.ler(pasta)
         atual = sum(c["fim"] - c["ini"] for c in cortes.montar(m)) if m else 0
@@ -242,7 +245,7 @@ def etapas(estado):
     pronto = bool(estado) and not incompleta()
     res = {"arquivos": "feito" if situacao["videos"] else "pendente"}
     for nome in ("roteiro", "video", "relatorio"):
-        res[nome] = "feito" if pronto and (nome == "video" or (pasta / f"{nome}.md").exists()) \
+        res[nome] = "feito" if pronto and (nome == "video" or caminhos.arq(pasta, f"{nome}.md").exists()) \
             else "pendente"
     if agora in ("analise", "roteiro", "montagem"):
         res.update(video="rodando",
@@ -259,13 +262,13 @@ def etapas(estado):
 def data_thumb(pasta, estado):
     """Muda quando o JPG é exportado de novo pelo GIMP, e a tela recarrega."""
     item = estado.get("itens", {}).get("thumbnail")
-    arq = pasta / item["arquivo"] if item else None
+    arq = caminhos.thumbs(pasta) / item["arquivo"] if item else None
     return arq.stat().st_mtime if arq and arq.exists() else 0
 
 
 def abrir_gimp(pasta):
     item = (estudio.carregar(pasta) or {}).get("itens", {}).get("thumbnail") or {}
-    ora = pasta / Path(item.get("arquivo", "x")).with_suffix(".ora").name
+    ora = caminhos.ora(pasta, Path(item.get("arquivo", "x")).stem)
     if not ora.exists():
         raise RuntimeError("Gere a thumbnail de novo (⟳) para criar o arquivo do GIMP.")
     exe = esteira.carregar_config().get("gimp_exe") or procurar_gimp()
@@ -296,14 +299,15 @@ VERSAO = (AQUI / "VERSAO").read_text(encoding="utf-8").strip()
 def ver_estado():
     pasta = situacao["pasta"]
     estado = (estudio.carregar(pasta) if pasta else None) or {}
-    roteiro = pasta / "roteiro.md" if pasta else None
-    relatorio = pasta / "relatorio.md" if pasta else None
+    roteiro = caminhos.arq(pasta, "roteiro.md") if pasta else None
+    relatorio = caminhos.arq(pasta, "relatorio.md") if pasta else None
     return {**ver_video(pasta), "etapas": etapas(estado),
             "projeto": situacao["projeto"].name if situacao["projeto"] else "",
             "incompleta": incompleta() and not situacao["ocupado"],
             "thumb_data": data_thumb(pasta, estado), "arquivos": arquivos(),
             "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "versoes": ver_versoes(), "tempo": ver_tempo(pasta, estado),
             "ocupado": situacao["ocupado"], "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
+            "xml": str(caminhos.arq(pasta, "timeline.fcpxml")) if pasta else "",
             "pasta": str(pasta or ""), "itens": estado.get("itens", {}),
             "pedidos": estado.get("pedidos", {}),
             "roteiro": roteiro.read_text(encoding="utf-8") if roteiro and roteiro.exists() else "",
@@ -368,7 +372,7 @@ class Pagina(BaseHTTPRequestHandler):
             video = ignorado(url.query)
             if partes[0] == "ign_video":
                 return self.transmitir(video)
-            pasta = situacao["raiz"] / "edicao" / "previas"
+            pasta = situacao["raiz"] / "edicao" / "_sistema" / "previas"
             pasta.mkdir(parents=True, exist_ok=True)
             leve = partes[0] == "ign_leve"
             saida = pasta / f"{video.stem}_{video.stat().st_size}.{'mp4' if leve else 'jpg'}"
@@ -395,7 +399,7 @@ class Pagina(BaseHTTPRequestHandler):
         if self.path == "/estado":
             return self.responder(ver_estado())
         if self.path.startswith("/imagem/") and situacao["pasta"]:
-            arq = situacao["pasta"] / Path(unquote(self.path.split("?")[0])).name
+            arq = caminhos.thumbs(situacao["pasta"]) / Path(unquote(self.path.split("?")[0])).name
             if arq.suffix == ".jpg" and arq.exists():
                 return self.responder(arq.read_bytes(), "image/jpeg")
         if self.path.startswith("/quadro/") and situacao["pasta"]:

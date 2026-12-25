@@ -2,6 +2,7 @@
 import json, re
 from pathlib import Path
 from .comum import perguntar_ia
+from . import caminhos
 
 SISTEMA = """Você escreve para um canal de vlogs no YouTube, em português do Brasil.
 Use apenas o que está nas cenas; não invente fatos, lugares, marcas ou links.
@@ -54,5 +55,5 @@ def escrever(cfg, clipes, pasta, canal):
     if fixo:
         partes += ["", "TEXTO FIXO DO CANAL", fixo]
     partes += ["", "TAGS", ", ".join(str(t) for t in r.get("tags", []))]
-    (pasta / "descricao.txt").write_text("\n".join(partes), encoding="utf-8")
+    caminhos.arq(pasta, "descricao.txt", True).write_text("\n".join(partes), encoding="utf-8")
     return titulos[0]

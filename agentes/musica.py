@@ -3,6 +3,7 @@ import array, math, statistics
 from pathlib import Path
 from .comum import rodar
 from .redator import marcar_capitulos
+from . import caminhos
 
 EXTENSOES = (".mp3", ".wav", ".flac", ".m4a", ".ogg")
 
@@ -63,7 +64,7 @@ def aplicar(cfg, clipes, pasta_musicas, pasta):
         fim = trechos[i + 1]["inicio"] if i + 1 < len(trechos) else total
         dur = fim - t["inicio"]
         fade = min(2, dur / 3)
-        wav = pasta / f"musica_{i + 1:02d}.wav"
+        wav = caminhos.musicas(pasta, True) / f"musica_{i + 1:02d}.wav"
         rodar([cfg["ffmpeg"], "-y", "-stream_loop", "-1", "-i", musicas[t["m"]], "-t",
                f"{dur:.3f}", "-vn", "-af",
                f"loudnorm=I={cfg['volume_musica_lufs']}:TP=-6,afade=t=in:d={fade:.3f},"
