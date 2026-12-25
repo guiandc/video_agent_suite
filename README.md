@@ -2,8 +2,8 @@
 
 Arraste a pasta do vlog no `editar.bat`, ou rode `python esteira.py C:/vlogs/dia1`.
 Os arquivos são ordenados pela data de gravação. O resultado fica em `saida/<data_hora>/`:
-`timeline.fcpxml` (ordem do roteiro), `timeline_cronologica.fcpxml` (para comparar),
-`roteiro.md`, `relatorio.md`, `descricao.txt`, 3 thumbnails e a música de fundo.
+`video/timeline.fcpxml` (ordem do roteiro), `video/timeline_cronologica.fcpxml` (para comparar),
+`roteiro/`, `textos/`, `thumbnail/` (com as camadas), `relatorio.md` e a música em `video/musicas/`.
 
 ## Estilo das thumbnails
 Edite `estilo/estilo.json` (cores, posições, regras) e coloque os PNGs com fundo
@@ -51,7 +51,7 @@ No PowerShell, dentro da pasta do projeto, **somente na primeira vez** (sobrescr
    uma média e uma agitada). A escolha é feita pela onda sonora, sem IA.
 
 ## No DaVinci Resolve
-File > Import > Timeline, escolha o `timeline.fcpxml`. Os destaques viram marcadores.
+File > Import > Timeline, escolha o `video/timeline.fcpxml`. Os destaques viram marcadores.
 Não mova os arquivos originais nem a pasta de saída antes de importar.
 
 ## Cuidados
@@ -77,4 +77,4 @@ docs: Atualizações na documentação.
 ## Interface
 Dê dois cliques em `interface.bat`. Selecione os vídeos (Ctrl+clique), clique em "Gerar tudo" e peça ajustes
 em cada item. Os vídeos continuam onde estão,
-e o resultado fica em `edicao/`; importe o `timeline.fcpxml` no DaVinci Resolve.
+e o resultado fica em `edicao/`; importe o `video/timeline.fcpxml` no DaVinci Resolve.

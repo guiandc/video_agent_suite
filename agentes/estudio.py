@@ -1,8 +1,8 @@
 """Gera um item por vez para a interface e guarda os pedidos de ajuste."""
-import time, json, operator, shutil
+import time, json, operator, shutil, tempfile
 from pathlib import Path
 import esteira
-from . import camadas, cortes, versoes
+from . import caminhos, camadas, cortes, versoes
 from .comum import perguntar_ia, rodar
 
 AQUI = esteira.AQUI
@@ -16,12 +16,12 @@ TEXTOS = {
 
 
 def carregar(pasta):
-    arq = pasta / "estado.json"
+    arq = caminhos.arq(pasta, "estado.json")
     return json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else None
 
 
 def salvar(pasta, estado):
-    (pasta / "estado.json").write_text(json.dumps(estado, ensure_ascii=False, indent=1),
+    caminhos.arq(pasta, "estado.json", True).write_text(json.dumps(estado, ensure_ascii=False, indent=1),
                                        encoding="utf-8")
 
 
@@ -57,8 +57,7 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     # leva a thumbnail e o texto já aprovados para a pasta nova
     imagem = estado["itens"].get("thumbnail")
     if imagem:
-        for arq in anterior.glob("thumbnail*.*"):
-            shutil.copy(arq, pasta / arq.name)
+        copiar_thumbs(anterior, pasta)
     for tipo in TEXTOS:
         if estado["itens"].get(tipo):
             gravar_texto(pasta, tipo, estado["itens"][tipo])
@@ -70,12 +69,26 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     return pasta
 
 
+def copiar_thumbs(anterior, pasta):
+    """Leva as thumbnails e camadas para a versão nova, já na organização atual."""
+    for jpg in caminhos.thumbs(anterior).glob("thumbnail_*.jpg"):
+        nome = jpg.stem
+        if nome.endswith("_quadro"):
+            continue
+        shutil.copy(jpg, caminhos.thumbs(pasta, True) / jpg.name)
+        destino = caminhos.camadas(pasta, nome, True)
+        for arq in [caminhos.ora(anterior, nome)] + [caminhos.camadas(anterior, nome) / f"{c}.png"
+                                                    for c in ("fundo", "logo", "texto")]:
+            if arq.is_file():
+                shutil.copy(arq, destino / arq.name)
+
+
 def gravar_texto(pasta, tipo, texto):
     """O arquivo .txt da descrição leva também o texto fixo do canal."""
     fixo = AQUI / "estilo" / "canal.txt"
     if tipo == "descricao" and fixo.exists():
         texto = f"{texto}\n\n{fixo.read_text(encoding='utf-8').strip()}".strip()
-    (pasta / f"{tipo}.txt").write_text(texto, encoding="utf-8")
+    caminhos.arq(pasta, f"{tipo}.txt", True).write_text(texto, encoding="utf-8")
 
 
 def resumo(estado):
@@ -139,14 +152,13 @@ def distancia(a, b):
     return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
 
 
-def quadros_para_escolher(cfg, estado, pasta, quantos=8):
+def quadros_para_escolher(cfg, estado, temp, quantos=8):
     """Sem IA: descarta quadros escuros, estourados ou parecidos com fundos já usados e,
     em cada trecho do vídeo, fica com o mais nítido."""
     usados, vistos = estado.get("fundos_usados", []), estado.get("fundos_vistos", [])
     lista = []
     for n, (video, seg) in enumerate(momentos_livres(estado["clipes"], usados)):
-        arq = pasta / f"quadro_{n}.jpg"
-        arq.unlink(missing_ok=True)
+        arq = temp / f"quadro_{n}.jpg"
         if extrair(cfg, video, seg, arq, ("-vf", "scale=768:-2")):
             nitidez, brilho, mini = medir(cfg, arq)
             novidade = min((distancia(mini, v) for v in vistos), default=255)
@@ -173,10 +185,15 @@ def assunto(estado):
 def gerar_thumbnail(pasta):
     """Fundo e frase novos. Cada geração tem número próprio, para nunca apagar o que foi
     editado no GIMP."""
+    with tempfile.TemporaryDirectory() as temp:  # os quadros de trabalho somem no fim
+        _gerar_thumbnail(pasta, Path(temp))
+
+
+def _gerar_thumbnail(pasta, temp):
     cfg, estado = esteira.carregar_config(), carregar(pasta)
     estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
     item = estado["itens"].get("thumbnail") or {}
-    opcoes, usados = quadros_para_escolher(cfg, estado, pasta)
+    opcoes, usados = quadros_para_escolher(cfg, estado, temp)
     if not opcoes:
         raise RuntimeError("Não consegui extrair quadros dos vídeos.")
     sobre = assunto(estado)
@@ -190,17 +207,17 @@ def gerar_thumbnail(pasta):
     plano["texto"] = camadas.criar_frase(cfg, estilo, sobre, frases)
 
     numero = item.get("numero", 0) + 1
-    while (pasta / f"thumbnail_{numero}.jpg").exists():
+    while (caminhos.thumbs(pasta) / f"thumbnail_{numero}.jpg").exists():
         numero += 1
     nome = f"thumbnail_{numero}"
-    quadro = pasta / f"{nome}_quadro.jpg"
+    quadro = temp / "escolhido.jpg"
     extrair(cfg, *escolhido["momento"], quadro)  # o escolhido, na resolução original
     camadas.montar(cfg, estilo, plano, quadro, AQUI / "estilo", pasta, nome)
     estado["fundos_usados"] = usados + [escolhido["momento"]]
     estado["fundos_vistos"] = (estado.get("fundos_vistos", []) + [escolhido["mini"]])[-40:]
     estado["frases_usadas"] = (frases + [plano["texto"]])[-30:]
     estado["itens"]["thumbnail"] = {"numero": numero, "arquivo": nome + ".jpg",
-                                    "quadro": quadro.name, "texto": plano["texto"],
+                                    "texto": plano["texto"],
                                     "layout": plano.get("layout")}
     salvar(pasta, estado)
 

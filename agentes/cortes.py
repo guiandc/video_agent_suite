@@ -2,7 +2,7 @@
 import json
 from fractions import Fraction
 from pathlib import Path
-from . import resolve
+from . import caminhos, resolve
 from .comum import rodar
 
 ARQUIVO = "montagem.json"
@@ -30,7 +30,7 @@ def sobras(videos, infos, clipes, frases):
 
 
 def ler(pasta):
-    arq = pasta / ARQUIVO
+    arq = caminhos.arq(pasta, ARQUIVO)
     if not arq.exists():
         return None
     m = json.loads(arq.read_text(encoding="utf-8"))
@@ -41,7 +41,7 @@ def ler(pasta):
 
 def escrever(pasta, montagem):
     # default=str cobre o fps (fração) e os caminhos das músicas
-    (pasta / ARQUIVO).write_text(json.dumps(montagem, ensure_ascii=False, default=str),
+    caminhos.arq(pasta, ARQUIVO, True).write_text(json.dumps(montagem, ensure_ascii=False, default=str),
                                  encoding="utf-8")
 
 
@@ -75,16 +75,16 @@ def alternar(pasta, numero):
         m["restaurados"].remove(numero)
     elif any(r["id"] == numero for r in m["removidos"]):
         m["restaurados"].append(numero)
-    resolve.exportar(montar(m), m["musicas"], pasta / "timeline.fcpxml")
+    resolve.exportar(montar(m), m["musicas"], caminhos.arq(pasta, "timeline.fcpxml", True))
     escrever(pasta, m)
 
 
 def previa(cfg, pasta, numero):
     """MP4 pequeno do trecho, que o navegador consegue tocar."""
     r = next(r for r in ler(pasta)["removidos"] if r["id"] == numero)
-    saida = pasta / "previas" / f"{numero}.mp4"
+    saida = caminhos.arq(pasta, "previas") / f"{numero}.mp4"
     if not saida.exists():
-        saida.parent.mkdir(exist_ok=True)
+        saida.parent.mkdir(parents=True, exist_ok=True)
         parcial = saida.with_name(f"{numero}.parcial.mp4")
         rodar([cfg["ffmpeg"], "-y", "-ss", f'{r["ini"]:.3f}', "-i", r["video"],
                "-t", f'{r["fim"] - r["ini"]:.3f}', "-vf", "scale=-2:480",
@@ -118,9 +118,9 @@ def herdar_revisados(anterior, pasta):
 def quadro(cfg, pasta, numero):
     """Imagem do meio do trecho, para a lista."""
     r = next(r for r in ler(pasta)["removidos"] if r["id"] == numero)
-    saida = pasta / "previas" / f"{numero}.jpg"
+    saida = caminhos.arq(pasta, "previas") / f"{numero}.jpg"
     if not saida.exists():
-        saida.parent.mkdir(exist_ok=True)
+        saida.parent.mkdir(parents=True, exist_ok=True)
         rodar([cfg["ffmpeg"], "-y", "-ss", f'{(r["ini"] + r["fim"]) / 2:.3f}', "-i", r["video"],
                "-frames:v", "1", "-vf", "scale=-2:180", saida])
     return saida
@@ -132,5 +132,5 @@ def devolver_video(pasta, nome):
     for r in m["removidos"]:
         if Path(r["video"]).name == nome and r["id"] not in m["restaurados"]:
             m["restaurados"].append(r["id"])
-    resolve.exportar(montar(m), m["musicas"], pasta / "timeline.fcpxml")
+    resolve.exportar(montar(m), m["musicas"], caminhos.arq(pasta, "timeline.fcpxml", True))
     escrever(pasta, m)

@@ -1,6 +1,7 @@
 """O DaVinci gratuito não aceita comandos de fora. Por isso o script vai para o menu dele."""
 import hashlib, os
 from pathlib import Path
+from . import caminhos
 
 NOME = "Video Agent Suite.lua"
 
@@ -11,7 +12,7 @@ def pasta_scripts():
 
 def script(pasta):
     """Lua que abre (ou cria) o projeto desta edição e importa a linha do tempo atual."""
-    xml = pasta / "timeline.fcpxml"
+    xml = caminhos.arq(pasta, "timeline.fcpxml")
     projeto = f"VAS {pasta.parent.parent.name} {pasta.name}"
     # cortes diferentes viram outra linha do tempo, sem apagar o que já foi editado
     linha = "corte " + hashlib.md5(xml.read_bytes()).hexdigest()[:6]

@@ -1,10 +1,10 @@
 """Orquestrador. Uso: python esteira.py video1.mp4 video2.mp4 ..."""
-import json, shutil, sys, time
+import json, shutil, sys, tempfile, time
 from pathlib import Path
 from agentes import fala as audio
 from agentes import organizador, transcritor, observador, cortador, roteirista, redator, musica, thumbnail, resolve
 from agentes import cortes as montagem
-from agentes import tempo, versoes
+from agentes import caminhos, tempo, versoes
 from agentes.comum import info_video
 
 AQUI = Path(__file__).resolve().parent
@@ -54,7 +54,7 @@ def montar_video(cfg, videos, pasta, com_musica=True):
     print("Decidindo os cortes com o vlog inteiro...")
     frases = cortador.decidir(cfg, [(a[0], a[2]) for a in analises])
     # o texto de tudo o que foi gravado, para a sugestão de duração
-    (pasta / "material.txt").write_text(tempo.material(cfg, frases), encoding="utf-8")
+    caminhos.arq(pasta, "material.txt", True).write_text(tempo.material(cfg, frases), encoding="utf-8")
     tempo.encaixar(cfg, frases, [a[1]["duracao"] for a in analises])
 
     colar = False  # a gravação anterior terminou em transição
@@ -86,7 +86,7 @@ def montar_video(cfg, videos, pasta, com_musica=True):
         raise RuntimeError("Nada para montar.")
 
     # versão cronológica fica salva para comparar com a do roteirista
-    resolve.exportar(cortes, [], pasta / "timeline_cronologica.fcpxml")
+    resolve.exportar(cortes, [], caminhos.arq(pasta, "timeline_cronologica.fcpxml", True))
     cfg.get("progresso", lambda _: None)("roteiro")
     print("Escrevendo o roteiro...")
     clipes = roteirista.roteirizar(cfg, cortes, pasta)
@@ -97,13 +97,13 @@ def montar_video(cfg, videos, pasta, com_musica=True):
     if com_musica:
         print("Escolhendo as músicas...")
         musicas = musica.aplicar(cfg, clipes, AQUI / cfg["pasta_musicas"], pasta)
-    resolve.exportar(clipes, musicas, pasta / "timeline.fcpxml")
+    resolve.exportar(clipes, musicas, caminhos.arq(pasta, "timeline.fcpxml", True))
 
     cab = [f"# Relatório\n\nDuração final: {pos / 60:.1f} min, {len(clipes)} cortes"]
     cab += [f'- música {m["nome"]} a partir de {m["inicio"]:.0f}s ({m["nivel"]})' for m in musicas]
     montagem.guardar(pasta, videos, [a[1] for a in analises], clipes, frases, musicas)
 
-    (pasta / "relatorio.md").write_text("\n".join(cab + relatorio), encoding="utf-8")
+    caminhos.arq(pasta, "relatorio.md", True).write_text("\n".join(cab + relatorio), encoding="utf-8")
     return clipes
 
 
@@ -123,7 +123,10 @@ def main(videos):
     print("Escrevendo título e descrição...")
     titulo = redator.escrever(cfg, clipes, pasta, AQUI / "estilo" / "canal.txt")
     print("Gerando thumbnails...")
-    thumbnail.gerar(cfg, momentos_para_thumbnail(clipes), titulo, AQUI / "estilo", pasta)
+    with tempfile.TemporaryDirectory() as temp:  # os arquivos de trabalho somem no fim
+        thumbnail.gerar(cfg, momentos_para_thumbnail(clipes), titulo, AQUI / "estilo", Path(temp))
+        for arq in Path(temp).glob("thumbnail_*.jpg"):
+            shutil.copy(arq, caminhos.thumbs(pasta, True) / arq.name)
     print(f"Pronto: {pasta}")
 
 
