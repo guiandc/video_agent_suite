@@ -97,3 +97,4 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
   e criar a tag `vX.Y.Z`.
 - 24/12/2026: o dono quer conversar e definir antes de programar quando pedir; nomes de versão e faixas
   foram aprovados por ele (v1.1.0, `agentes/versoes.py`). Falha da IA mostra motivo e ⟳, sem número substituto.
+- 24/12/2026: a thumbnail tem só o ⟳ do topo (fundo e frase novos). O fundo é um quadro real do vídeo que explique o assunto (v1.2.1).

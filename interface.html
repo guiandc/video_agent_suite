@@ -94,7 +94,7 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
    <details open><summary id="t_cortes"></summary><div id="cortes"></div></details>
   </div>
   <div id="previa"></div>
-  <div id="gimp" hidden><p><button id="abrir_gimp">Abrir no GIMP</button> <button class="chip" id="novo_fundo">⟳ Fundo</button> <button class="chip" id="nova_frase">⟳ Frase</button></p>
+  <div id="gimp" hidden><p><button id="abrir_gimp">Abrir no GIMP</button></p>
    <small>No GIMP, use Arquivo &gt; Exportar como e salve por cima do <b id="nome_thumb"></b> para a tela atualizar.</small></div>
  </div></div>
  <div id="chat"><div class="caixa"><div id="historico"></div>
@@ -263,7 +263,6 @@ function fechar(){tocador.onerror=null;janela.hidden=true;tocador.pause();tocado
 janela.onclick=ev=>{if(ev.target!==tocador)fechar()};document.addEventListener("keydown",ev=>{if(ev.key=="Escape")fechar()});
 novo.onclick=()=>enviar("/videos",{});abrir_p.onclick=()=>enviar("/abrir",{});marca.onclick=()=>enviar("/fechar",{});
 davinci.onclick=abrirDavinci;
-novo_fundo.onclick=()=>pedir("thumbnail","fundo");nova_frase.onclick=()=>pedir("thumbnail","frase");
 const logs=registro.querySelector("pre");let relogio;
 async function atualizarLogs(){try{const t=(await (await fetch("/logs")).json()).texto;
  if(logs.textContent!==t){const noFim=logs.scrollTop+logs.clientHeight>=logs.scrollHeight-20||!logs.textContent;logs.textContent=t;if(noFim)logs.scrollTop=logs.scrollHeight}}catch{}}

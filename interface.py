@@ -78,7 +78,7 @@ def executar(dados):
             situacao["ocupado"] = f"Gerando {nomes[item]}..."
             situacao["etapa"] = item
             if item == "thumbnail":
-                estudio.gerar_thumbnail(situacao["pasta"], pedido if acao == "thumbnail" else "")
+                estudio.gerar_thumbnail(situacao["pasta"])
             else:
                 estudio.gerar_texto(situacao["pasta"], item, "" if acao == "tudo" else pedido)
     except Exception as e:
