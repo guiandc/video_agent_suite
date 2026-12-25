@@ -2,6 +2,11 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.5.0 (25/12/2026)
+- O primeiro processamento é um pré-filtro automático; a duração é escolhida depois, na aba Vídeo.
+- A aba Vídeo também fica bloqueada até o primeiro processamento.
+- A tela é carregada junto com o programa, para não misturar versões depois de atualizar.
+
 ## 1.4.0 (25/12/2026)
 - Arquivos: minutos selecionados no topo e duração em cada vídeo.
 - Vídeo: a lista de cortes começa fechada.

@@ -63,6 +63,8 @@ def executar(dados):
             situacao["ocupado"] = "Montando o vídeo (pode demorar)..."
             situacao["etapa"] = "analise"
             anotar()  # antes de processar, para poder retomar se parar no meio
+            if not situacao["pasta"]:  # a primeira passada é o pré-filtro, sem alvo
+                projeto.escolher_alvo(situacao["projeto"], None)
             alvo = projeto.alvo(situacao["projeto"])
             alvo = alvo * 60 if alvo and alvo * 60 < total_selecionado() else None
             situacao["pasta"] = estudio.gerar_video(
@@ -297,6 +299,8 @@ def abrir_pasta():
 
 
 VERSAO = (AQUI / "VERSAO").read_text(encoding="utf-8").strip()
+# lida junto com o programa: depois de um git pull, a tela nova não se mistura com o programa velho
+TELA = (AQUI / "interface.html").read_bytes()
 
 
 def ver_estado():
@@ -396,7 +400,7 @@ class Pagina(BaseHTTPRequestHandler):
         if not self.local():
             return self.responder({}, codigo=403)
         if self.path == "/":
-            return self.responder((AQUI / "interface.html").read_bytes(), "text/html; charset=utf-8")
+            return self.responder(TELA, "text/html; charset=utf-8")
         if self.path == "/logs":
             return self.responder({"texto": registro.ler()})
         if self.path == "/estado":

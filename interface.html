@@ -132,11 +132,11 @@ pedido.onkeydown=e=>{if(e.key=="Enter"&&!e.shiftKey){e.preventDefault();conversa
 recarregar.onclick=()=>{const i=telas[tela].item;
  if(i=="video"&&estado.pasta&&!confirm("Montar o vídeo de novo? Pode demorar."))return;pedir(i,"")};
 
-// antes do primeiro processamento, só Arquivos e Vídeo (onde se escolhe a duração) abrem
+// antes do primeiro processamento, só Arquivos abre
 function travada(e,k){
- if(k=="arquivos"||k=="video")return false;
+ if(k=="arquivos")return false;
  if(!e.pasta)return true;
- return !!e.ocupado&&!(k=="roteiro"?e.roteiro:k=="relatorio"?e.relatorio:e.itens[k])}
+ return k!="video"&&!!e.ocupado&&!(k=="roteiro"?e.roteiro:k=="relatorio"?e.relatorio:e.itens[k])}
 function mostrar(e){
  if(!e)return;estado=e;if(travada(e,tela)){tela="arquivos";pedido.value=rascunhos[tela]||""}const t=telas[tela];
  versao_inicio.textContent=versao_menu.textContent="v"+e.versao;

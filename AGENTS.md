@@ -99,3 +99,4 @@ Ver `IDEIAS.md`. Não implementar sem pedido.
   foram aprovados por ele (v1.1.0, `agentes/versoes.py`). Falha da IA mostra motivo e ⟳, sem número substituto.
 - 24/12/2026: a thumbnail tem só o ⟳ do topo (fundo e frase novos). O fundo é um quadro real do vídeo que explique o assunto (v1.2.1).
 - 25/12/2026: arquivos de cada versão organizados por pasta, definido em `agentes/caminhos.py`; versões antigas não são movidas (v1.3.0).
+- 25/12/2026: primeiro processamento sempre automático (pré-filtro); só depois o dono escolhe a duração e reprocessa (v1.5.0).
