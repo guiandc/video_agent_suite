@@ -112,11 +112,12 @@ const telas={
  arquivos:{nome:"Arquivos"},
  roteiro:{nome:"Roteiro",item:"video",dica:"Ex.: comece pela montagem do PC (o vídeo é montado de novo)"},
  video:{nome:"Vídeo",item:"video",semchat:true},
+ legendas:{nome:"Legendas",item:"legendas",semchat:true},
  titulo:{nome:"Título",item:"titulo",dica:"Ex.: sem emoji"},
  descricao:{nome:"Descrição",item:"descricao",dica:"Ex.: deixe mais curta"},
  thumbnail:{nome:"Thumbnail",item:"thumbnail",semchat:true},
  relatorio:{nome:"Relatório"}};
-let tela="arquivos",estado=null,rascunhos={},enviado=null,desenhado="",partes={};
+let idioma="pt",tela="arquivos",estado=null,rascunhos={},enviado=null,desenhado="",partes={};
 for(const k in telas){const b=document.createElement("button"),i=document.createElement("span");b.append(i,telas[k].nome);b.dataset.tela=k;b.onclick=()=>abrir(k);menu.append(b)}
 function abrir(k){rascunhos[tela]=pedido.value;tela=k;pedido.value=rascunhos[k]||"";desenhado="";erro.textContent="";mostrar(estado)}
 
@@ -136,7 +137,7 @@ recarregar.onclick=()=>{const i=telas[tela].item;
 function travada(e,k){
  if(k=="arquivos")return false;
  if(!e.pasta)return true;
- return k!="video"&&!!e.ocupado&&!(k=="roteiro"?e.roteiro:k=="relatorio"?e.relatorio:e.itens[k])}
+ return k!="video"&&!!e.ocupado&&!(k=="roteiro"?e.roteiro:k=="relatorio"?e.relatorio:k=="legendas"?e.legendas.pt:e.itens[k])}
 function mostrar(e){
  if(!e)return;estado=e;if(travada(e,tela)){tela="arquivos";pedido.value=rascunhos[tela]||""}const t=telas[tela];
  versao_inicio.textContent=versao_menu.textContent="v"+e.versao;
@@ -146,7 +147,7 @@ function mostrar(e){
  if(e.erro){erro.textContent=e.erro;
   if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
  // só redesenha quando algo muda, para não atrapalhar quem está digitando
- const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.arquivos,e.raiz,e.tempo,e.versoes,e.ocupado]);
+ const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.legendas,idioma,e.arquivos,e.raiz,e.tempo,e.versoes,e.ocupado]);
  if(chave==desenhado)return;desenhado=chave;
  titulo_tela.textContent=t.nome;
  menu.querySelectorAll("[data-tela]").forEach(b=>{b.classList.toggle("ativo",b.dataset.tela==tela);const s=e.etapas[b.dataset.tela];
@@ -171,7 +172,8 @@ function mostrar(e){
  previa.replaceChildren();const thumb=e.itens.thumbnail;
  const temthumb=tela=="thumbnail"&&!!thumb;gimp.hidden=!temthumb;
  if(temthumb){const i=new Image();i.src="/imagem/"+thumb.arquivo+"?"+e.thumb_data;previa.append(i);nome_thumb.textContent=thumb.arquivo}
- if(tela!="arquivos"&&tela!="video"&&!temthumb){
+ if(tela=="legendas")desenharLegendas(e);
+ else if(tela!="arquivos"&&tela!="video"&&!temthumb){
   const texto=tela=="roteiro"?e.roteiro:tela=="relatorio"?e.relatorio:tela=="thumbnail"?"":e.itens[tela];
   const p=document.createElement(texto?"pre":"p");
   p.textContent=texto||"Ainda não foi gerado.";previa.append(p)}
@@ -220,6 +222,13 @@ function cartaoArquivo(v,ocupado){
  if(v.processado){const s=texto("span","✓ Processado");s.className="selo";d.append(s)}
  return d}
 const minutos=m=>{const s=Math.round(m*60);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+function desenharLegendas(e){
+ const linha=document.createElement("div");linha.className="chips";
+ for(const [k,nome] of [["pt","Português"],["en","English"]]){
+  const b=botao(nome,()=>{idioma=k;desenhado="";mostrar(estado)});b.className="chip"+(idioma==k?" marcado":"");linha.append(b)}
+ const abre=botao("Abrir pasta das legendas",()=>enviar("/pasta_legendas",{}));abre.className="chip";linha.append(abre);previa.append(linha);
+ const t=e.legendas[idioma];
+ previa.append(texto(t?"pre":"p",t||(e.legendas.pt?"A legenda em inglês precisa ser atualizada: clique em ⟳.":"Sem legendas nesta versão. Clique em ⟳ para gerar.")))}
 function desenharVersoes(e){
  const l=e.versoes,resumo=versoes.querySelector("summary"),caixa=versoes.querySelector("div");
  versoes.hidden=!l.length;caixa.replaceChildren();if(!l.length)return;

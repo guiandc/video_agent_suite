@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.6.0 (25/12/2026)
+- Legendas `.srt` em português e inglês, em aba própria, sincronizadas com o vídeo editado.
+
 ## 1.5.1 (25/12/2026)
 - Duração: o botão Automático também mostra o tempo do vídeo.
 
