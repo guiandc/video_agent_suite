@@ -2,7 +2,7 @@
 import time, json, operator, shutil, tempfile
 from pathlib import Path
 import esteira
-from . import caminhos, camadas, cortes, publicacao, versoes
+from . import andamento, caminhos, camadas, cortes, publicacao, versoes
 from .projeto import escrever
 from .comum import perguntar_ia, rodar
 
@@ -13,7 +13,24 @@ TEXTOS = {
               "vídeo. Responda só com o título.",
     "descricao": "Escreva UMA descrição de YouTube em português do Brasil, com 2 parágrafos curtos. "
                  "Não invente fatos nem links. Responda só com a descrição.",
+    "tags": "Escreva de 10 a 15 tags de YouTube em português do Brasil, fiéis ao vídeo, da mais "
+            "importante para a menos. Sem # e sem inventar assuntos. Responda só com as tags, "
+            "separadas por vírgula.",
 }
+
+
+def limpar_tags(texto, limite=500):
+    """Separadas por vírgula, sem repetir e dentro do limite do YouTube."""
+    tags, vistas, total = [], set(), 0
+    for tag in texto.replace("\n", ",").split(","):
+        tag = " ".join(tag.strip(" \t\"'#.-*<>").split())
+        # o YouTube conta a vírgula e, em tag com espaço, também duas aspas
+        custo = len(tag) + (2 if " " in tag else 0) + bool(tags)
+        if tag and tag.lower() not in vistas and total + custo <= limite:
+            tags.append(tag)
+            vistas.add(tag.lower())
+            total += custo
+    return ", ".join(tags)
 
 
 def carregar(pasta):
@@ -54,7 +71,11 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
         estado["pedidos"].setdefault("video", []).append(pedido)
     pasta = esteira.nova_saida(origem, tipo)
     cfg["pedido"] = "\n".join(estado["pedidos"].get("video", []))
-    clipes = esteira.montar_video(cfg, videos, pasta, com_musica)
+    try:
+        clipes = esteira.montar_video(cfg, videos, pasta, com_musica)
+    except andamento.Cancelado:  # a versão pela metade sai; o cache das análises fica
+        shutil.rmtree(pasta, ignore_errors=True)
+        raise
     estado["clipes"] = [{k: c[k] for k in ("video", "ini", "fim", "fala", "visao", "destaques")}
                         for c in clipes]
     if anterior:
@@ -67,13 +88,18 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     return pasta
 
 
-def gravar_texto(pasta, tipo, texto):
-    """O arquivo .txt da descrição leva também os capítulos e o texto fixo do canal."""
-    if tipo == "descricao":
-        texto = publicacao.com_capitulos(texto, (carregar(pasta) or {}).get("capitulos"))
+def descricao_completa(texto, capitulos):
+    """Como vai para o YouTube: com os capítulos e o texto fixo do canal."""
+    texto = publicacao.com_capitulos(texto, capitulos)
     fixo = AQUI / "estilo" / "canal.txt"
-    if tipo == "descricao" and fixo.exists():
+    if fixo.exists():
         texto = f"{texto}\n\n{fixo.read_text(encoding='utf-8').strip()}".strip()
+    return texto
+
+
+def gravar_texto(pasta, tipo, texto):
+    if tipo == "descricao":
+        texto = descricao_completa(texto, (carregar(pasta) or {}).get("capitulos"))
     caminhos.arq(pasta, f"{tipo}.txt", True).write_text(texto, encoding="utf-8")
 
 
@@ -98,6 +124,10 @@ def gerar_texto(pasta, tipo, pedido=""):
         usuario += "\n\nAjuste só o que foi pedido." if pedido else \
             "\n\nEscreva outra, sem imitar o estilo da anterior. Valem só os pedidos atuais."
     texto = perguntar_ia(cfg, TEXTOS[tipo], usuario).strip().strip('"')
+    if tipo == "tags":
+        texto = limpar_tags(texto)
+        if not texto:
+            raise RuntimeError("A IA não devolveu tags. Clique em ⟳ para tentar de novo.")
     estado["itens"][tipo] = texto
     salvar(pasta, estado)
     gravar_texto(pasta, tipo, texto)
@@ -231,7 +261,13 @@ def _gerar_thumbnail(pasta, temp, momento):
     nome = f"thumbnail_{numero}"
     quadro = temp / "escolhido.jpg"
     extrair(cfg, *escolhido["momento"], quadro)  # o escolhido, na resolução original
-    camadas.montar(cfg, estilo, plano, quadro, AQUI / "estilo", pasta, nome)
+    try:
+        camadas.montar(cfg, estilo, plano, quadro, AQUI / "estilo", pasta, nome)
+    except andamento.Cancelado:  # não deixa uma thumbnail pela metade
+        (caminhos.thumbs(pasta) / f"{nome}.jpg").unlink(missing_ok=True)
+        if not caminhos.antiga(pasta):
+            shutil.rmtree(caminhos.camadas(pasta, nome), ignore_errors=True)
+        raise
     estado["fundos_usados"] = usados + [escolhido["momento"]]
     estado["fundos_vistos"] = (estado.get("fundos_vistos", []) + [escolhido["mini"]])[-40:]
     estado["frases_usadas"] = list(dict.fromkeys(frases + [plano["texto"]]))[-30:]

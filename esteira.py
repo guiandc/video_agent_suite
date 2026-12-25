@@ -4,7 +4,7 @@ from pathlib import Path
 from agentes import fala as audio
 from agentes import organizador, transcritor, observador, cortador, roteirista, redator, musica, thumbnail, resolve
 from agentes import cortes as montagem
-from agentes import caminhos, tempo, versoes
+from agentes import andamento, caminhos, tempo, versoes
 from agentes.comum import info_video
 
 AQUI = Path(__file__).resolve().parent
@@ -33,6 +33,7 @@ def raiz(videos):
 
 def montar_video(cfg, videos, pasta, com_musica=True):
     """Gera as linhas do tempo, o roteiro e o relatório. Devolve os clipes na ordem final."""
+    andamento.passo("Lendo as datas de gravação")
     videos = organizador.listar(cfg, videos)
     if not videos:
         raise RuntimeError("Nenhum vídeo encontrado.")
@@ -43,25 +44,32 @@ def montar_video(cfg, videos, pasta, com_musica=True):
 
     cortes, todos, relatorio = [], [], []
     analises = []
-    for video in videos:
+    for n, video in enumerate(videos):
         print(f"Analisando {Path(video).name}...")
+        andamento.passo("lendo o arquivo", videos, n)
         info = info_video(cfg, video)
+        andamento.passo("transcrevendo", videos, n)
         trechos = transcritor.transcrever(cfg, video, cache) if info["canais"] else []
+        andamento.passo("olhando a imagem", videos, n)
         visao = observador.descrever(cfg, video, info["duracao"], cache)
         analises.append((video, info, trechos, visao))
 
     # o editor só decide depois de ter o vlog inteiro transcrito
     print("Decidindo os cortes com o vlog inteiro...")
+    andamento.passo("Decidindo os cortes com o material inteiro")
     frases = cortador.decidir(cfg, [(a[0], a[2]) for a in analises])
     # o texto de tudo o que foi gravado, para a sugestão de duração
     caminhos.arq(pasta, "material.txt", True).write_text(tempo.material(cfg, frases), encoding="utf-8")
     duracoes = [a[1]["duracao"] for a in analises]
     # quanto daria só com os cortes essenciais, antes de encurtar para um alvo
     cfg["duracao_auto"] = tempo.duracao_estimada(cfg, frases, duracoes)
+    if cfg.get("alvo_seg"):
+        andamento.passo("Encaixando no tempo escolhido")
     tempo.encaixar(cfg, frases, duracoes)
 
     colar = False  # a gravação anterior terminou em transição
-    for (video, info, _, visao), trechos in zip(analises, frases):
+    for n, ((video, info, _, visao), trechos) in enumerate(zip(analises, frases)):
+        andamento.passo("ajustando cortes e hesitações", videos, n)
         if trechos:
             novos = cortador.montar_cortes(cfg, trechos, info["duracao"])
             cortador.aplicar_transicao(cfg, video, trechos, novos, info["duracao"])
@@ -92,6 +100,7 @@ def montar_video(cfg, videos, pasta, com_musica=True):
     resolve.exportar(cortes, [], caminhos.arq(pasta, "timeline_cronologica.fcpxml", True))
     cfg.get("progresso", lambda _: None)("roteiro")
     print("Escrevendo o roteiro...")
+    andamento.passo("Escrevendo o roteiro")
     clipes = roteirista.roteirizar(cfg, cortes, pasta)
 
     cfg.get("progresso", lambda _: None)("montagem")
@@ -99,7 +108,9 @@ def montar_video(cfg, videos, pasta, com_musica=True):
     musicas = []
     if com_musica:
         print("Escolhendo as músicas...")
+        andamento.passo("Escolhendo as músicas")
         musicas = musica.aplicar(cfg, clipes, AQUI / cfg["pasta_musicas"], pasta)
+    andamento.passo("Gravando a linha do tempo")
     resolve.exportar(clipes, musicas, caminhos.arq(pasta, "timeline.fcpxml", True))
 
     cab = [f"# Relatório\n\nDuração final: {pos / 60:.1f} min, {len(clipes)} cortes"]

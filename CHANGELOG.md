@@ -2,6 +2,16 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.11.0 (25/12/2026)
+- Publicação: tela de Tags, geradas pela IA e limitadas aos 500 caracteres do YouTube.
+- Botão Copiar no título, na descrição e nas tags.
+- A descrição na tela já inclui o texto fixo do canal, como vai para o YouTube.
+
+## 1.10.0 (25/12/2026)
+- Painel de progresso: etapa, vídeo em análise, lista do que já foi e do que falta, e tempo decorrido.
+- Botão Cancelar em todas as tarefas demoradas; a versão pela metade é apagada e o que já foi analisado fica guardado.
+- Corrigida a linha de status da tela, que nunca aparecia (inclusive a instrução do DaVinci).
+
 ## 1.9.0 (25/12/2026)
 - Vídeos de celular marcados como verticais são virados no próprio arquivo, sem perda; botões Girar e Desfazer.
 - Thumbnail: a linha do tempo usa o vídeo final direto no navegador, sem gerar miniaturas.

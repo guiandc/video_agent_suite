@@ -1,14 +1,24 @@
-import json, subprocess, urllib.error, urllib.request
+import http.client, json, socket, subprocess
 from fractions import Fraction
+from urllib.parse import urlsplit
+from . import andamento
 
 
 def rodar(cmd, **kw):
-    r = subprocess.run([str(c) for c in cmd], capture_output=True, **kw)
+    andamento.verificar()
+    with subprocess.Popen([str(c) for c in cmd], stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, **kw) as r:
+        try:
+            with andamento.interrompivel(r.kill):
+                saida, erros = r.communicate()
+        except BaseException:
+            r.kill()
+            raise
     if r.returncode != 0:
-        completo = r.stderr.decode("utf-8", "replace")
+        completo = erros.decode("utf-8", "replace")
         erro = completo if len(completo) < 3000 else completo[:2000] + "\n...\n" + completo[-1000:]
         raise RuntimeError(f"Falhou: {cmd[0]}\n{erro}")
-    return r.stdout
+    return saida
 
 
 def info_video(cfg, arq):
@@ -40,6 +50,32 @@ def info_video(cfg, arq):
             "taxa": int(a.get("sample_rate", 48000)) if a else 0}
 
 
+def enviar(url, corpo):
+    """POST que o Cancelar consegue interromper, fechando a conexão. -> (status, texto)"""
+    u = urlsplit(url)
+    tipo = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
+    conexao = tipo(u.netloc, timeout=900)
+    try:
+        conexao.connect()
+        linha = conexao.sock
+
+        def desligar():
+            try:
+                linha.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        with andamento.interrompivel(desligar):
+            conexao.request("POST", u.path + (f"?{u.query}" if u.query else ""), corpo,
+                            {"Content-Type": "application/json"})
+            r = conexao.getresponse()
+            return r.status, r.read().decode("utf-8", "replace")
+    except OSError as e:
+        raise RuntimeError(f"Não consegui falar com o LM Studio: {e}") from None
+    finally:
+        conexao.close()
+
+
 def perguntar_ia(cfg, sistema, usuario):
     if cfg.get("pedido"):  # ajustes escritos na interface
         sistema += "\n\nPEDIDOS DO DONO DO CANAL (têm prioridade, mantenha o formato pedido):\n" \
@@ -47,13 +83,10 @@ def perguntar_ia(cfg, sistema, usuario):
     corpo = json.dumps({"model": cfg["llm_modelo"], "temperature": 0.2, "messages": [
         {"role": "system", "content": sistema},
         {"role": "user", "content": usuario}]}).encode()
-    req = urllib.request.Request(cfg["llm_url"], corpo, {"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=900) as r:
-            resposta = json.load(r)
-    except urllib.error.HTTPError as e:
-        motivo = e.read().decode("utf-8", "replace")[:2000]
-        raise RuntimeError(f"O LM Studio recusou o pedido (HTTP {e.code}): {motivo}") from None
+    status, texto = enviar(cfg["llm_url"], corpo)
+    if status >= 400:
+        raise RuntimeError(f"O LM Studio recusou o pedido (HTTP {status}): {texto[:2000]}")
+    resposta = json.loads(texto)
     if "choices" not in resposta:
         raise RuntimeError(f"O LM Studio respondeu sem texto: {resposta}")
     return resposta["choices"][0]["message"]["content"]

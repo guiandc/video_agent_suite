@@ -2,7 +2,7 @@
 import array, json, math, re
 from pathlib import Path
 from .comum import rodar, perguntar_ia
-from . import fala
+from . import andamento, fala
 
 SISTEMA = """Você é editor de vlogs. Recebe frases numeradas, na ordem em que foram gravadas.
 Elas são do vlog inteiro, separadas por gravação. Um assunto pode começar numa gravação e
@@ -114,7 +114,9 @@ def decidir(cfg, gravacoes):
         contexto = "RESUMO DO VLOG INTEIRO (só para contexto):\n" \
                    + "\n".join(resumos)[:5000] + "\n\n"
     anterior = []
-    for bloco in blocos:
+    for numero, bloco in enumerate(blocos, 1):
+        andamento.passo("Decidindo os cortes com o material inteiro"
+                        + (f" (parte {numero} de {len(blocos)})" if len(blocos) > 1 else ""))
         antes = ""
         if anterior:
             antes = "FIM DO BLOCO ANTERIOR (não numerar):\n" \
