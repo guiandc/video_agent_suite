@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.5.1 (25/12/2026)
+- Duração: o botão Automático também mostra o tempo do vídeo.
+
 ## 1.5.0 (25/12/2026)
 - O primeiro processamento é um pré-filtro automático; a duração é escolhida depois, na aba Vídeo.
 - A aba Vídeo também fica bloqueada até o primeiro processamento.

@@ -235,7 +235,7 @@ function desenharTempo(e){
  tempo_video.append(texto("p",`Gravado: ${minutos(t.total/60)}`+(t.atual?` · vídeo atual: ${minutos(t.atual/60)}`:"")+". O alvo é aproximado: só saem frases inteiras."));
  const linha=document.createElement("div");linha.className="chips";
  const chip=(rotulo,valor,tipo,dica)=>{const b=botao(rotulo,()=>enviar("/alvo",{minutos:valor,tipo}));b.className="chip"+((t.alvo?t.tipo:"full")==tipo?" marcado":"");b.title=dica||"";b.disabled=!!e.ocupado;linha.append(b)};
- chip("Automático",null,"full","O editor decide, sem alvo");
+ chip("Automático"+(t.auto?` · ${minutos(t.auto/60)}`:""),null,"full","Só os cortes essenciais, sem alvo");
  for(const [k,o] of Object.entries(t.opcoes))chip(`${nomes[k]} · ${minutos(o.minutos)}`,o.minutos,tipos[k],o.motivo);
  tempo_video.append(linha);
  const rec=t.opcoes.recomendado;if(rec&&rec.motivo)tempo_video.append(texto("small","Recomendado: "+rec.motivo));

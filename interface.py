@@ -161,6 +161,9 @@ def ver_tempo(pasta, estado):
             "tipo": projeto.tipo(situacao["projeto"]),
             "atual": sum(c["fim"] - c["ini"] for c in cortes.montar(m)) if m else 0,
             "opcoes": tempo.opcoes(total, estado.get("tempos")),
+            # versões de antes não guardavam: nas "full" é a própria duração
+            "auto": estado.get("duracao_auto") or (
+                estado.get("duracao", 0) if pasta and pasta.name.startswith("full") else 0),
             "sugerido": bool(estado.get("tempos")), "erro": estado.get("tempos_erro", "")}
 
 
