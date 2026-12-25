@@ -65,7 +65,11 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
 #registro pre{flex:1;overflow:auto;font:12px Consolas,monospace}
 #janela{position:fixed;inset:0;background:#000c;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px}
 #janela video{width:min(900px,92vw);max-height:80vh}
-#status{color:#ffd24d;padding:0 24px}#erro{color:#ff7b7b;padding:0 24px;white-space:pre-wrap}small{color:#999}
+#linha_status{color:#ffd24d;padding:0 24px}
+#painel{margin:12px 24px 0;background:#1f232b;border-radius:10px;padding:12px 16px}
+#painel_topo{display:flex;align-items:center;gap:12px}#painel_texto{flex:1;min-width:0;overflow-wrap:anywhere}
+#painel_videos{margin:8px 0 0;padding:0;list-style:none;max-height:18vh;overflow:auto;font-size:13px;color:#777}
+#painel_videos .feito{color:#4ccb7a}#painel_videos .agora{color:#ffd24d;font-weight:bold}#erro{color:#ff7b7b;padding:0 24px;white-space:pre-wrap}small{color:#999}
 </style>
 <div id="inicio">
  <h1>Video Agent Suite</h1><div class="por">by guiandc</div>
@@ -82,7 +86,9 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  <small class="versao"><span id="versao_menu"></span> · <a class="ver_logs">logs</a></small></nav>
 <main>
  <header><h1 id="titulo_tela"></h1><button id="recarregar">⟳</button></header>
- <div id="status"></div><div id="erro"></div>
+ <div id="painel" hidden><div id="painel_topo"><span class="icone rodando"></span>
+  <span id="painel_texto"></span><button id="parar">Cancelar</button></div><ul id="painel_videos"></ul></div>
+ <div id="linha_status"></div><div id="erro"></div>
  <div id="conteudo"><div class="caixa">
   <div id="arquivos">
    <div class="acoes"><button id="processar"></button>
@@ -124,7 +130,7 @@ const telas={
  descricao:{nome:"Descrição",item:"descricao",dica:"Ex.: deixe mais curta"},
  legendas:{nome:"Legendas",item:"legendas",semchat:true},
  thumbnail:{nome:"Thumbnail",item:"thumbnail",semchat:true}};
-let escolha=null,idioma="pt",tela="arquivos",estado=null,rascunhos={},enviado=null,desenhado="",partes={};
+let escolha=null,idioma="pt",tela="arquivos",estado=null,rascunhos={},enviado=null,desenhado="",partes={},ultima_linha="";
 for(const k in telas){const b=document.createElement("button"),i=document.createElement("span");b.append(i,telas[k].nome);b.dataset.tela=k;b.onclick=()=>abrir(k);
  if(k=="arquivos"||k=="final"){const s=document.createElement("small");s.className="etapa";s.textContent=k=="final"?"2. Publicação":"1. Edição";menu.append(s)}
  menu.append(b)}
@@ -154,7 +160,11 @@ function travada(e,k){
 function mostrar(e){
  if(!e)return;estado=e;if(travada(e,tela)){tela="arquivos";pedido.value=rascunhos[tela]||""}const t=telas[tela];
  versao_inicio.textContent=versao_menu.textContent="v"+e.versao;
- status.textContent=e.ocupado;erro_inicio.textContent=e.erro;
+ const linha=e.andamento?"":e.ocupado||e.aviso;
+ // só troca quando muda, para não apagar a instrução do DaVinci
+ if(linha!==ultima_linha)linha_status.textContent=ultima_linha=linha;
+ erro_inicio.textContent=e.erro;
+ desenharAndamento(e);
  const dentro=e.videos.length>0;inicio.hidden=dentro;app.hidden=!dentro;
  if(!dentro){document.querySelectorAll("#aba_video details").forEach(d=>d.open=false);tela="arquivos";rascunhos={};enviado=null;partes={};pedido.value="";erro.textContent="";desenhado="";return}
  if(e.erro){erro.textContent=e.erro;
@@ -200,9 +210,20 @@ function mostrar(e){
   b.className="balao";s.textContent=p.texto||p;x.textContent="✕";x.title="Remover este pedido";
   x.onclick=()=>enviar("/remover",{tipo:t.item,indice:n});b.append(s,x);historico.append(b)});
  historico.scrollTop=historico.scrollHeight;
- document.querySelectorAll("main button").forEach(b=>b.disabled=!!e.ocupado);
+ document.querySelectorAll("main button:not(#parar)").forEach(b=>b.disabled=!!e.ocupado);
  davinci.disabled=!!e.ocupado||!e.pasta;marca.disabled=!!e.ocupado;
 }
+// fica fora do redesenho geral: o relógio anda a cada atualização
+function desenharAndamento(e){
+ const a=e.andamento;painel.hidden=!a;
+ if(!a){parar.disabled=false;return}
+ const n=a.videos.length,detalhe=n?`Vídeo ${a.atual+1} de ${n}: ${a.videos[a.atual]} · ${a.fase}`:a.fase;
+ painel_texto.textContent=(a.cancelando?["Cancelando..."]:[e.ocupado,detalhe,relogio_de(a.segundos)]).filter(Boolean).join(" · ");
+ parar.disabled=a.cancelando;
+ parte("andamento",[a.videos,a.atual],()=>{painel_videos.replaceChildren();painel_videos.hidden=n<2;
+  a.videos.forEach((v,i)=>{const li=texto("li",(i<a.atual?"✓ ":i==a.atual?"▶ ":"· ")+v);li.className=i<a.atual?"feito":i==a.atual?"agora":"";painel_videos.append(li)});
+  const agora=painel_videos.querySelector(".agora");if(agora)painel_videos.scrollTop=agora.offsetTop-painel_videos.offsetTop-20})}
+parar.onclick=()=>enviar("/cancelar",{});
 const botao=(texto,acao)=>{const b=document.createElement("button");b.textContent=texto;b.onclick=acao;return b};
 const relogio_de=s=>{s=Math.round(s);const d=x=>String(x).padStart(2,"0"),h=Math.floor(s/3600),m=Math.floor(s/60)%60;
  return h?`${h}:${d(m)}:${d(s%60)}`:`${m}:${d(s%60)}`};
@@ -211,7 +232,7 @@ async function abrirDavinci(){
  // copia primeiro, enquanto o clique ainda permite usar a área de transferência
  try{await navigator.clipboard.writeText(estado.xml)}catch{}
  if(await enviar("/davinci",{})&&!estado.erro)
-  status.textContent="No DaVinci: Workspace > Scripts > Video Agent Suite. Se falhar: Ctrl+Shift+I, Ctrl+V e Enter."}
+  linha_status.textContent="No DaVinci: Workspace > Scripts > Video Agent Suite. Se falhar: Ctrl+Shift+I, Ctrl+V e Enter."}
 // só refaz um pedaço da tela quando os dados dele mudam, para não parar um vídeo tocando
 function parte(nome,dados,desenhar){const k=JSON.stringify(dados);if(partes[nome]!==k){partes[nome]=k;desenhar()}}
 const texto=(tag,t)=>{const p=document.createElement(tag);p.textContent=t;return p};

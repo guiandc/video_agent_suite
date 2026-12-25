@@ -2,7 +2,7 @@
 import time, json, operator, shutil, tempfile
 from pathlib import Path
 import esteira
-from . import caminhos, camadas, cortes, publicacao, versoes
+from . import andamento, caminhos, camadas, cortes, publicacao, versoes
 from .projeto import escrever
 from .comum import perguntar_ia, rodar
 
@@ -54,7 +54,11 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
         estado["pedidos"].setdefault("video", []).append(pedido)
     pasta = esteira.nova_saida(origem, tipo)
     cfg["pedido"] = "\n".join(estado["pedidos"].get("video", []))
-    clipes = esteira.montar_video(cfg, videos, pasta, com_musica)
+    try:
+        clipes = esteira.montar_video(cfg, videos, pasta, com_musica)
+    except andamento.Cancelado:  # a versão pela metade sai; o cache das análises fica
+        shutil.rmtree(pasta, ignore_errors=True)
+        raise
     estado["clipes"] = [{k: c[k] for k in ("video", "ini", "fim", "fala", "visao", "destaques")}
                         for c in clipes]
     if anterior:
@@ -231,7 +235,13 @@ def _gerar_thumbnail(pasta, temp, momento):
     nome = f"thumbnail_{numero}"
     quadro = temp / "escolhido.jpg"
     extrair(cfg, *escolhido["momento"], quadro)  # o escolhido, na resolução original
-    camadas.montar(cfg, estilo, plano, quadro, AQUI / "estilo", pasta, nome)
+    try:
+        camadas.montar(cfg, estilo, plano, quadro, AQUI / "estilo", pasta, nome)
+    except andamento.Cancelado:  # não deixa uma thumbnail pela metade
+        (caminhos.thumbs(pasta) / f"{nome}.jpg").unlink(missing_ok=True)
+        if not caminhos.antiga(pasta):
+            shutil.rmtree(caminhos.camadas(pasta, nome), ignore_errors=True)
+        raise
     estado["fundos_usados"] = usados + [escolhido["momento"]]
     estado["fundos_vistos"] = (estado.get("fundos_vistos", []) + [escolhido["mini"]])[-40:]
     estado["frases_usadas"] = list(dict.fromkeys(frases + [plano["texto"]]))[-30:]

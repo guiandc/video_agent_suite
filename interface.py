@@ -5,14 +5,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
 from agentes import cortes, davinci, estudio, projeto, registro, tempo, versoes
-from agentes import caminhos, giro, legendas, publicacao
+from agentes import andamento, caminhos, giro, legendas, publicacao
 from agentes.comum import info_video, rodar
 
 AQUI = Path(__file__).resolve().parent
 PORTA = 8765
 trava = threading.Lock()
 situacao = {"ocupado": "", "erro": "", "pasta": None, "videos": [],
-            "raiz": None, "projeto": None, "etapa": ""}
+            "raiz": None, "projeto": None, "etapa": "", "aviso": ""}
 
 
 def escolher_videos():
@@ -68,7 +68,9 @@ def executar(dados):
     acao, pedido = dados["acao"], dados.get("pedido", "").strip()
     inicio = time.time()
     print(f"Início: {acao} {pedido}".rstrip())
+    andamento.assumir()
     try:
+        andamento.verificar()
         if acao in ("video", "tudo"):
             situacao["ocupado"] = "Montando o vídeo (pode demorar)..."
             situacao["etapa"] = "analise"
@@ -84,10 +86,12 @@ def executar(dados):
                 projeto.tipo(situacao["projeto"]) if alvo else "full", situacao["projeto"].name)
             anotar()
         if acao in ("video", "tudo", "tempo"):
+            andamento.passo()
             situacao["ocupado"] = "Calculando a duração recomendada..."
             situacao["etapa"] = "tempo"
             sugerir_tempos(situacao["pasta"])
         if acao == "publicar":
+            andamento.passo("transcrevendo", [dados["video"]])
             situacao["ocupado"] = "Transcrevendo o vídeo final (pode demorar)..."
             situacao["etapa"] = "final"
             estudio.preparar_final(situacao["pasta"], dados["video"])
@@ -95,6 +99,7 @@ def executar(dados):
                  "legendas": "legendas em português e inglês", "thumbnail": "thumbnail"}
         falhas = []
         for item in (list(nomes) if acao == "publicar" else [acao] if acao in nomes else []):
+            andamento.passo()
             situacao["ocupado"] = f"Gerando {nomes[item]}..."
             situacao["etapa"] = item
             try:  # uma falha não impede os outros itens
@@ -121,10 +126,14 @@ def executar(dados):
                 falhas.append(f"{item}: {e}")
         if falhas:
             raise RuntimeError("\n".join(falhas))
+    except andamento.Cancelado:
+        print(f"Cancelado: {acao}")
+        situacao["aviso"] = "Cancelado. O que já tinha sido concluído foi mantido."
     except Exception as e:
         traceback.print_exc()
         situacao["erro"] = str(e)
     finally:
+        andamento.encerrar()
         print(f"Fim: {acao} em {time.time() - inicio:.0f} s")
         situacao["ocupado"] = situacao["etapa"] = ""
         trava.release()
@@ -401,6 +410,7 @@ def mudar_giro(video, matriz, info, **marca):
 def endireitar(videos):
     """Pré-processamento: deita os vídeos de celular marcados como "em pé"."""
     for video in map(Path, videos):
+        andamento.verificar()  # entre um vídeo e outro, nunca no meio da gravação
         if video.suffix.lower() not in (".mp4", ".mov", ".m4v") or \
                 video.name in projeto.giros(situacao["projeto"]):
             continue  # já mexido: não refaz o que o dono desfez
@@ -432,16 +442,18 @@ def video_final():
 
 
 def ver_estado():
+    # lido antes dos arquivos: se a tarefa já acabou, o que vem depois é o resultado final
+    agora, ocupado, aviso = andamento.ver(), situacao["ocupado"], situacao["aviso"]
     pasta = situacao["pasta"]
     estado = (estudio.carregar(pasta) if pasta else None) or {}
     roteiro = caminhos.arq(pasta, "roteiro.md") if pasta else None
     relatorio = caminhos.arq(pasta, "relatorio.md") if pasta else None
     return {**ver_video(pasta), "etapas": etapas(estado),
             "projeto": situacao["projeto"].name if situacao["projeto"] else "",
-            "incompleta": incompleta() and not situacao["ocupado"],
+            "incompleta": incompleta() and not ocupado,
             "thumb_data": data_thumb(pasta, estado), "legendas": ver_legendas(pasta), "arquivos": arquivos(),
             "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "versoes": ver_versoes(), "tempo": ver_tempo(pasta, estado),
-            "ocupado": situacao["ocupado"], "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
+            "ocupado": ocupado, "andamento": agora, "aviso": aviso, "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
             "xml": str(caminhos.arq(pasta, "timeline.fcpxml")) if pasta else "",
             "pasta": str(pasta or ""), "itens": itens_da_tela(estado),
             "final": {"arquivo": Path(estado["final"]).name, "duracao": estado["duracao_final"],
@@ -570,9 +582,12 @@ class Pagina(BaseHTTPRequestHandler):
         if not self.local() or self.headers.get("X-Esteira") != "1":
             return self.responder({}, codigo=403)
         dados = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        if self.path == "/cancelar":  # tem de passar mesmo com a tarefa ocupando a trava
+            andamento.cancelar()
+            return self.responder(ver_estado())
         if not trava.acquire(blocking=False):
             return self.responder({"erro": "Aguarde a tarefa atual terminar."}, codigo=409)
-        situacao["erro"] = ""
+        situacao["erro"] = situacao["aviso"] = ""
         if self.path == "/videos":
             try:
                 videos = escolher_videos()
@@ -606,6 +621,7 @@ class Pagina(BaseHTTPRequestHandler):
                 situacao["ocupado"] = "Começando..."
                 acao = {"acao": "video" if situacao["pasta"] else "tudo",
                         "musica": dados.get("musica", True)}
+                andamento.iniciar()
                 threading.Thread(target=executar, args=(acao,), daemon=True).start()
             else:
                 situacao["erro"] = "Marque ao menos um vídeo."
@@ -629,6 +645,7 @@ class Pagina(BaseHTTPRequestHandler):
                 if video:
                     projeto.anotar_final(situacao["projeto"], video)
                     situacao["ocupado"] = "Começando..."
+                    andamento.iniciar()
                     threading.Thread(target=executar, args=({"acao": "publicar", "video": video},),
                                      daemon=True).start()
                 else:
@@ -712,6 +729,7 @@ class Pagina(BaseHTTPRequestHandler):
         elif self.path == "/acao" and situacao["videos"] and \
                 (dados.get("acao") in ("tudo", "video") or situacao["pasta"]):
             situacao["ocupado"] = "Começando..."
+            andamento.iniciar()
             threading.Thread(target=executar, args=(dados,), daemon=True).start()
         else:
             situacao["erro"] = "Selecione os vídeos e gere o vídeo primeiro."

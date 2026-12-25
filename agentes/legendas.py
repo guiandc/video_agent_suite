@@ -1,6 +1,6 @@
 """Legendas .srt em português e inglês. Os tempos vêm da linha do tempo, nunca da IA."""
 import json, re
-from . import caminhos
+from . import andamento, caminhos
 from .comum import perguntar_ia
 
 MAXIMO = 84  # caracteres na tela: duas linhas de 42
@@ -62,14 +62,21 @@ def gerar(cfg, pasta, falas, refazer=False):
     linhas = montar(falas)
     caminhos.arq(pasta, "legendas_pt.srt", True).write_text(srt(linhas), encoding="utf-8")
     ingles = caminhos.arq(pasta, "legendas_en.srt", True)
+    antes = ingles.read_text(encoding="utf-8") if ingles.exists() else None
     ingles.unlink(missing_ok=True)
     if not cfg.get("usar_ia"):
         return
     guardado = caminhos.arq(pasta, "traducoes.json", True)
     memoria = json.loads(guardado.read_text(encoding="utf-8")) \
         if guardado.exists() and not refazer else {}
-    traducoes(cfg, [t for _, _, t in linhas], memoria)
-    guardado.write_text(json.dumps(memoria, ensure_ascii=False), encoding="utf-8")
+    try:
+        traducoes(cfg, [t for _, _, t in linhas], memoria)
+    except andamento.Cancelado:  # a legenda em inglês que já existia volta
+        if antes is not None:
+            ingles.write_text(antes, encoding="utf-8")
+        raise
+    finally:  # o que já foi traduzido não volta para a IA
+        guardado.write_text(json.dumps(memoria, ensure_ascii=False), encoding="utf-8")
     if not all(t in memoria for _, _, t in linhas):
         raise RuntimeError("A legenda em português ficou pronta, mas a IA não traduziu todas as "
                            "linhas. Clique em ⟳ para tentar de novo.")
