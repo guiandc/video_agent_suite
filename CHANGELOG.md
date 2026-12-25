@@ -2,6 +2,11 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.4.0 (25/12/2026)
+- Arquivos: minutos selecionados no topo e duração em cada vídeo.
+- Vídeo: a lista de cortes começa fechada.
+- Antes do primeiro processamento, só Arquivos e Vídeo podem ser abertas.
+
 ## 1.3.0 (25/12/2026)
 - Cada versão organizada em `video/`, `roteiro/`, `textos/`, `thumbnail/` (com `camadas/`), `relatorio.md` e `_sistema/`.
 - Os arquivos de trabalho da thumbnail são apagados depois do uso.

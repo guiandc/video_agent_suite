@@ -36,7 +36,8 @@ summary{cursor:pointer;font-weight:bold}
 .mini{position:relative;width:160px;flex:none;align-self:flex-start;cursor:pointer}.mini img{width:160px;height:90px;object-fit:cover;cursor:pointer}
 .mini span{position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:#000a;display:flex;align-items:center;justify-content:center}
 #davinci{margin-bottom:4px}
-.acoes{display:flex;align-items:center;gap:16px}#processar{font-size:16px;font-weight:bold;padding:11px 22px}
+.acoes{display:flex;align-items:center;gap:16px}#total_min{margin-left:auto}
+.mini em{position:absolute;right:6px;bottom:6px;background:#000c;color:#fff;font-style:normal;font-size:11px;border-radius:5px;padding:1px 6px}#processar{font-size:16px;font-weight:bold;padding:11px 22px}
 #grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:12px}
 .video{position:relative;background:#1f232b;border:2px solid #4f7cff;border-radius:10px;padding:8px}
 .video.processado{border-color:#4ccb7a}.video.fora{border-color:transparent}.video.fora .mini{opacity:.35}
@@ -82,7 +83,8 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  <div id="conteudo"><div class="caixa">
   <div id="arquivos">
    <div class="acoes"><button id="processar"></button>
-    <label><input type="checkbox" id="musica" checked> com música</label></div>
+    <label><input type="checkbox" id="musica" checked> com música</label>
+    <b id="total_min" title="Soma dos vídeos selecionados"></b></div>
    <p id="lista"></p>
    <small id="saida"></small>
    <div id="grade"></div>
@@ -91,7 +93,7 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
    <button id="davinci">Abrir no DaVinci</button>
    <details><summary id="t_tempo"></summary><div id="tempo_video"></div></details>
    <details><summary id="t_ignorados"></summary><div id="ignorados"></div></details>
-   <details open><summary id="t_cortes"></summary><div id="cortes"></div></details>
+   <details><summary id="t_cortes"></summary><div id="cortes"></div></details>
   </div>
   <div id="previa"></div>
   <div id="gimp" hidden><p><button id="abrir_gimp">Abrir no GIMP</button></p>
@@ -130,12 +132,17 @@ pedido.onkeydown=e=>{if(e.key=="Enter"&&!e.shiftKey){e.preventDefault();conversa
 recarregar.onclick=()=>{const i=telas[tela].item;
  if(i=="video"&&estado.pasta&&!confirm("Montar o vídeo de novo? Pode demorar."))return;pedir(i,"")};
 
+// antes do primeiro processamento, só Arquivos e Vídeo (onde se escolhe a duração) abrem
+function travada(e,k){
+ if(k=="arquivos"||k=="video")return false;
+ if(!e.pasta)return true;
+ return !!e.ocupado&&!(k=="roteiro"?e.roteiro:k=="relatorio"?e.relatorio:e.itens[k])}
 function mostrar(e){
- if(!e)return;estado=e;const t=telas[tela];
+ if(!e)return;estado=e;if(travada(e,tela)){tela="arquivos";pedido.value=rascunhos[tela]||""}const t=telas[tela];
  versao_inicio.textContent=versao_menu.textContent="v"+e.versao;
  status.textContent=e.ocupado;erro_inicio.textContent=e.erro;
  const dentro=e.videos.length>0;inicio.hidden=dentro;app.hidden=!dentro;
- if(!dentro){tela="arquivos";rascunhos={};enviado=null;partes={};pedido.value="";erro.textContent="";desenhado="";return}
+ if(!dentro){document.querySelectorAll("#aba_video details").forEach(d=>d.open=false);tela="arquivos";rascunhos={};enviado=null;partes={};pedido.value="";erro.textContent="";desenhado="";return}
  if(e.erro){erro.textContent=e.erro;
   if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
  // só redesenha quando algo muda, para não atrapalhar quem está digitando
@@ -143,7 +150,8 @@ function mostrar(e){
  if(chave==desenhado)return;desenhado=chave;
  titulo_tela.textContent=t.nome;
  menu.querySelectorAll("[data-tela]").forEach(b=>{b.classList.toggle("ativo",b.dataset.tela==tela);const s=e.etapas[b.dataset.tela];
-  b.firstChild.className="icone "+s;b.title={pendente:"Não iniciado",rodando:"Executando",feito:"Concluído"}[s]});
+  b.firstChild.className="icone "+s;b.disabled=travada(e,b.dataset.tela);
+  b.title=b.disabled&&s!="rodando"?"Disponível depois do processamento":{pendente:"Não iniciado",rodando:"Executando",feito:"Concluído"}[s]});
  aba_video.hidden=tela!="video";
  arquivos.hidden=tela!="arquivos";recarregar.hidden=!t.item;chat.hidden=!t.item||!!t.semchat;
  recarregar.title=t.item=="video"?"Montar o vídeo de novo":"Gerar outra versão";
@@ -151,6 +159,7 @@ function mostrar(e){
  const n=e.videos.length,plural=n==1?"vídeo":"vídeos";
  processar.textContent=e.pasta&&!e.incompleta?"Reprocessar":`Processar ${n} ${plural}`;
  lista.textContent=`${n} de ${e.arquivos.length} vídeo(s) selecionado(s). Verde: já processado. Azul: novo. Apagado: fora.`;
+ total_min.textContent=e.tempo.total?`${relogio_de(e.tempo.total)} selecionados`:"";
  saida.textContent=(e.projeto?"Projeto: "+e.projeto:"")
   +(e.incompleta&&e.pasta?(e.projeto?" · ":"")+"A seleção mudou ou o processamento não terminou: processe de novo.":"");
  nome_pasta.textContent=e.raiz.split(/[\\/]/).pop();abrir_pasta.disabled=false;abrir_pasta.title=e.raiz;
@@ -176,6 +185,8 @@ function mostrar(e){
  davinci.disabled=!!e.ocupado||!e.pasta;marca.disabled=!!e.ocupado;
 }
 const botao=(texto,acao)=>{const b=document.createElement("button");b.textContent=texto;b.onclick=acao;return b};
+const relogio_de=s=>{s=Math.round(s);const d=x=>String(x).padStart(2,"0"),h=Math.floor(s/3600),m=Math.floor(s/60)%60;
+ return h?`${h}:${d(m)}:${d(s%60)}`:`${m}:${d(s%60)}`};
 const tempo=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
 async function abrirDavinci(){
  // copia primeiro, enquanto o clique ainda permite usar a área de transferência
@@ -204,7 +215,8 @@ function cartaoArquivo(v,ocupado){
  d.className="video"+(v.processado?" processado":"")+(v.incluido?"":" fora");c.type="checkbox";c.className="marca_video";c.checked=v.incluido;c.disabled=ocupado;
  c.title=v.incluido?"Tirar do processamento (o arquivo não é apagado)":"Incluir no processamento";
  c.onchange=async()=>{await enviar("/incluir",{nome:v.nome,incluir:c.checked});delete partes.grade;desenhado="";mostrar(estado)};
- const t=texto("b",nome);t.title=v.nome;d.append(miniatura("/ign_quadro"+q,()=>assistir("/ign_video"+q,"/ign_leve"+q)),c,t);
+ const t=texto("b",nome),m=miniatura("/ign_quadro"+q,()=>assistir("/ign_video"+q,"/ign_leve"+q));t.title=v.nome;
+ if(v.duracao)m.append(texto("em",relogio_de(v.duracao)));d.append(m,c,t);
  if(v.processado){const s=texto("span","✓ Processado");s.className="selo";d.append(s)}
  return d}
 const minutos=m=>{const s=Math.round(m*60);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};

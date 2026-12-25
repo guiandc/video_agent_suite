@@ -133,21 +133,23 @@ def ver_video(pasta):
 DURACOES = {}  # (caminho, tamanho) -> segundos, para não chamar o ffprobe a cada atualização
 
 
+def duracao(video):
+    """Segundos do vídeo, ou 0 se não der para ler."""
+    p = Path(video)
+    if not p.is_file():
+        return 0
+    chave = (str(video), p.stat().st_size)
+    if chave not in DURACOES:
+        try:
+            DURACOES[chave] = info_video(esteira.carregar_config(), str(video))["duracao"]
+        except Exception:
+            traceback.print_exc()
+            DURACOES[chave] = 0
+    return DURACOES[chave]
+
+
 def total_selecionado():
-    total = 0
-    for v in situacao["videos"]:
-        p = Path(v)
-        if not p.is_file():
-            continue
-        chave = (v, p.stat().st_size)
-        if chave not in DURACOES:
-            try:
-                DURACOES[chave] = info_video(esteira.carregar_config(), v)["duracao"]
-            except Exception:
-                traceback.print_exc()
-                DURACOES[chave] = 0
-        total += DURACOES[chave]
-    return total
+    return sum(duracao(v) for v in situacao["videos"])
 
 
 def ver_tempo(pasta, estado):
@@ -210,7 +212,8 @@ def arquivos():
     lista += [(n, False) for n in projeto.de_fora(raiz, situacao["videos"])]
     estado = estudio.carregar(situacao["pasta"]) if situacao["pasta"] else None
     feitos = projeto.nomes(estado["videos"]) if estado else set()
-    return [{"nome": n, "incluido": dentro, "processado": Path(n).name in feitos}
+    return [{"nome": n, "incluido": dentro, "processado": Path(n).name in feitos,
+             "duracao": duracao(raiz / n)}
             for n, dentro in sorted(lista, key=lambda x: Path(x[0]).name.lower())]
 
 
