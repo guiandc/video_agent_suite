@@ -2,6 +2,11 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.17.0 (26/12/2026)
+- Tela Sons: volume geral da música e, para cada uma, usar ou não, o momento (automático, tranquilo, animado, triste, tensão) e se pode repetir. Vale só para o vídeo.
+- Configurações > Sons: o padrão do perfil, que os projetos novos copiam. Dá para adicionar, renomear e remover músicas.
+- Todas as músicas são igualadas pelo volume percebido. A caixinha "com música" saiu: desmarque tudo para um vídeo sem trilha.
+
 ## 1.16.1 (26/12/2026)
 - Corrigido o erro "posição que não existe (tela)" ao pedir um elemento na tela inteira.
 - A opacidade escrita nas regras (ex.: "50% de opacidade") agora é aplicada.

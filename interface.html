@@ -83,6 +83,10 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
 #painel_topo{display:flex;align-items:center;gap:12px}#painel_texto{flex:1;min-width:0;overflow-wrap:anywhere}
 #painel_videos{margin:8px 0 0;padding:0;list-style:none;max-height:18vh;overflow:auto;font-size:13px;color:#777}
 #painel_videos .feito{color:#4ccb7a}#painel_videos .agora{color:#ffd24d;font-weight:bold}#erro{color:#ff7b7b;padding:0 24px;white-space:pre-wrap}small{color:#999}
+.volume{display:flex;align-items:center;gap:10px;margin:8px 0}.volume input{flex:1;max-width:320px}
+.sons{width:100%;border-collapse:collapse;margin-bottom:12px}.sons th{font-size:12px;color:#999;font-weight:normal;text-align:left}
+.sons td,.sons th{padding:6px 8px;border-bottom:1px solid #2a2e37}.sons td:nth-child(2){width:100%;overflow-wrap:anywhere}.sons input[type=text]{width:100%}
+.linha_sons{display:flex;flex-wrap:wrap;gap:8px}
 </style>
 <div id="inicio">
  <h1>Video Agent Suite</h1><div class="por">by guiandc</div>
@@ -106,11 +110,15 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  <div id="conteudo"><div class="caixa">
   <div id="arquivos">
    <div class="acoes"><button id="processar"></button>
-    <label><input type="checkbox" id="musica" checked> com música</label>
     <b id="total_min" title="Soma dos vídeos selecionados"></b></div>
    <p id="lista"></p>
    <small id="saida"></small>
    <div id="grade"></div>
+  </div>
+  <div id="aba_sons">
+   <p><small>Vale só para este vídeo, no próximo processamento.</small></p>
+   <div id="sons_video"></div>
+   <div class="linha_sons"><button class="chip" id="s_adicionar">+ Músicas</button><button class="chip" id="s_padrao">Salvar como padrão do perfil</button><button class="chip" id="s_restaurar">Voltar ao padrão</button></div>
   </div>
   <div id="aba_video">
    <button id="davinci">Abrir no DaVinci</button>
@@ -139,6 +147,10 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  <small>Cada imagem ou texto da thumbnail é um elemento, com as próprias regras de aplicação.</small>
  <div id="c_elementos"></div>
  <div class="linha"><button class="chip" id="mais_imagem">+ Imagem</button><button class="chip" id="mais_texto">+ Texto</button></div>
+ <h2>Sons</h2>
+ <small>Padrão dos projetos novos deste perfil. As mudanças são salvas na hora.</small>
+ <div id="sons_perfil"></div>
+ <div class="linha"><button class="chip" id="mais_musica">+ Músicas</button></div>
  <h2>Descrição do vídeo</h2>
  <fieldset><label>Texto fixo, colocado no fim de toda descrição<textarea id="c_texto_fixo" rows="5"></textarea></label></fieldset>
  <div class="linha"><button id="salvar_perfil">Salvar</button><button class="chip" id="testar_perfil">Salvar e testar a thumbnail</button><span id="erro_config"></span></div>
@@ -150,6 +162,7 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
 // item: o que é gerado e recebe os pedidos (o roteiro muda junto com o vídeo)
 const telas={
  arquivos:{nome:"Arquivos"},
+ sons:{nome:"Sons"},
  roteiro:{nome:"Roteiro",item:"video",dica:"Ex.: comece pela montagem do PC (o vídeo é montado de novo)"},
  video:{nome:"Vídeo",item:"video",semchat:true},
  relatorio:{nome:"Relatório"},
@@ -169,7 +182,7 @@ async function enviar(url,dados){
  try{const r=await fetch(url,{method:"POST",headers:{"X-Esteira":"1"},body:JSON.stringify(dados)});const e=await r.json();
   if(r.ok){erro.textContent="";mostrar(e);return true}erro.textContent=erro_inicio.textContent=e.erro||"Falhou"}catch{erro.textContent=erro_inicio.textContent="Sem resposta. A janela preta está aberta?"}
 }
-const pedir=(acao,texto)=>enviar("/acao",{acao,pedido:texto,musica:musica.checked});
+const pedir=(acao,texto)=>enviar("/acao",{acao,pedido:texto});
 async function conversar(){const t=pedido.value.trim(),onde=tela;if(!t||estado.ocupado)return;
  enviado={onde,t};if(await pedir(telas[onde].item,t)){if(tela==onde)pedido.value="";rascunhos[onde]=""}}
 mandar.onclick=conversar;
@@ -179,7 +192,7 @@ recarregar.onclick=()=>{escolha=null;const i=telas[tela].item;
 
 // antes do primeiro processamento só Arquivos abre; a publicação espera o vídeo final
 function travada(e,k){
- if(k=="arquivos")return false;
+ if(k=="arquivos"||k=="sons")return false;
  if(!e.pasta)return true;
  if(k=="video")return false;
  const tem=k=="roteiro"?e.roteiro:k=="relatorio"?e.relatorio:k=="legendas"?e.legendas.pt:e.itens[k];
@@ -205,8 +218,10 @@ function mostrar(e){
  titulo_tela.textContent=t.nome;
  menu.querySelectorAll("[data-tela]").forEach(b=>{b.classList.toggle("ativo",b.dataset.tela==tela);const s=e.etapas[b.dataset.tela];
   b.firstChild.className="icone "+s;b.disabled=travada(e,b.dataset.tela);
-  b.title=b.disabled&&s!="rodando"?(["arquivos","roteiro","video","relatorio","final"].includes(b.dataset.tela)?"Disponível depois do processamento":"Disponível depois de escolher o vídeo final"):{pendente:"Não iniciado",rodando:"Executando",feito:"Concluído"}[s]});
- aba_video.hidden=tela!="video";
+  b.title=b.disabled&&s!="rodando"?(["arquivos","sons","roteiro","video","relatorio","final"].includes(b.dataset.tela)?"Disponível depois do processamento":"Disponível depois de escolher o vídeo final"):{pendente:"Não iniciado",rodando:"Executando",feito:"Concluído"}[s]});
+ aba_video.hidden=tela!="video";aba_sons.hidden=tela!="sons";
+ parte("sons",[e.sons,e.projeto,!!e.ocupado],()=>{if(!e.sons)return;desenharSons(sons_video,e.sons,d=>enviar("/sons",d));
+  for(const c of sons_video.querySelectorAll("input,select"))c.disabled=!!e.ocupado});
  arquivos.hidden=tela!="arquivos";recarregar.hidden=!t.item;chat.hidden=!t.item||!!t.semchat;
  recarregar.title=t.item=="video"?"Montar o vídeo de novo":"Gerar outra versão";
  pedido.placeholder=t.dica||"";
@@ -230,7 +245,7 @@ function mostrar(e){
  if(temthumb){const i=new Image();i.src="/imagem/"+thumb.arquivo+"?"+e.thumb_data;previa.append(i);nome_thumb.textContent=thumb.arquivo}
  if(tela=="final")desenharFinal(e);
  else if(tela=="legendas")desenharLegendas(e);
- else if(tela!="arquivos"&&tela!="video"&&!temthumb&&!marcando){
+ else if(tela!="arquivos"&&tela!="sons"&&tela!="video"&&!temthumb&&!marcando){
   const texto=tela=="roteiro"?e.roteiro:tela=="relatorio"?e.relatorio:tela=="thumbnail"?"":e.itens[tela];
   const p=document.createElement(texto?"pre":"p");
   p.textContent=texto||"Ainda não foi gerado.";
@@ -289,6 +304,32 @@ function abaVideo(e){
   cortes.append(texto("p","Devolver um trecho regrava a timeline.fcpxml. Se o DaVinci já a importou, importe de novo. Ao montar de novo, os devolvidos continuam no vídeo e os revisados continuam como estão."));
   for(const c of l)cortes.append(cartao(c,e.pasta))});
 }
+// a mesma lista serve à aba Sons (este vídeo) e às Configurações (padrão do perfil)
+function desenharSons(caixa,s,mandar,extra){
+ const vol=document.createElement("input"),valor=texto("b",s.volume),topo=document.createElement("label");
+ vol.type="range";vol.min=0;vol.max=100;vol.value=s.volume;vol.oninput=()=>valor.textContent=vol.value;vol.onchange=()=>mandar({volume:Number(vol.value)});
+ topo.className="volume";topo.append("Volume geral da música ",vol,valor);caixa.replaceChildren(topo);
+ if(!s.lista.length)return caixa.append(texto("p","Nenhuma música ainda. Use + Músicas."));
+ const t=document.createElement("table");t.className="sons";
+ const linha=(tag,celulas)=>{const tr=document.createElement("tr");for(const c of celulas){const td=document.createElement(tag);td.append(c);tr.append(td)}t.append(tr)};
+ linha("th",["Usar","Música","Momento","Pode repetir",""]);
+ for(const m of s.lista){
+  const mudar=(campo,v)=>mandar({escolhas:{[m.id]:{[campo]:v}}});
+  const marca=campo=>{const c=document.createElement("input");c.type="checkbox";c.checked=m[campo];c.dataset.campo=campo;c.onchange=()=>mudar(campo,c.checked);return c};
+  const sel=document.createElement("select");for(const [k,n] of Object.entries(s.momentos))sel.append(new Option(n,k));sel.value=m.momento;sel.onchange=()=>mudar("momento",sel.value);
+  const [nome,fim]=extra?extra(m):[texto("span",m.nome),""];nome.title=m.origem;
+  linha("td",[marca("usar"),nome,sel,marca("repetir"),fim])}
+ caixa.append(t)}
+s_adicionar.onclick=()=>enviar("/sons",{op:"adicionar"});s_padrao.onclick=()=>enviar("/sons",{op:"salvar_padrao"});s_restaurar.onclick=()=>enviar("/sons",{op:"restaurar"});
+function sonsDoPerfil(){
+ const gravar=async d=>{if(await postar({op:"sons",id:perfil.id,sons:d}))await carregarSons()};
+ desenharSons(sons_perfil,perfil.biblioteca,gravar,m=>{
+  const n=document.createElement("input");n.type="text";n.value=m.nome;n.maxLength=40;n.onchange=()=>gravar({nomes:{[m.id]:n.value}});
+  let x="";if(m.propria){x=botao("Remover",async()=>{if(confirm(`Remover "${m.nome}" do perfil? O arquivo original não é apagado.`)&&await postar({op:"musica_remover",id:perfil.id,musica:m.id}))await carregarSons()});x.className="chip"}
+  return [n,x]})}
+// recarrega só as músicas, sem apagar o que está sendo digitado no resto do perfil
+async function carregarSons(){perfil.biblioteca=(await (await fetch("/perfil?id="+encodeURIComponent(perfil.id))).json()).biblioteca;sonsDoPerfil()}
+mais_musica.onclick=async()=>{if(await postar({op:"musica_add",id:perfil.id}))await carregarSons()};
 function cartaoArquivo(v,ocupado){
  const d=document.createElement("div"),c=document.createElement("input"),q="?n="+encodeURIComponent(v.nome)+"&g="+(v.giro||0),nome=v.nome.split("/").pop();
  d.className="video"+(v.processado?" processado":"")+(v.incluido?"":" fora");c.type="checkbox";c.className="marca_video";c.checked=v.incluido;c.disabled=ocupado;
@@ -372,7 +413,7 @@ function cartaoIgnorado(v,mostrarTudo){
  if(!v.revisado||mostrarTudo){
   d.append(miniatura("/ign_quadro"+q,()=>assistir("/ign_video"+q,"/ign_leve"+q)));
   info.append(texto("p",v.fora?"Não está no projeto.":"Está no projeto, mas nenhum trecho foi usado."));
-  botoes.append(botao(v.fora?"Adicionar e montar":"Adicionar ao vídeo",()=>v.fora?enviar("/adicionar",{nomes:[v.nome],musica:musica.checked}):enviar("/ign_adicionar",{nome:v.nome})),
+  botoes.append(botao(v.fora?"Adicionar e montar":"Adicionar ao vídeo",()=>v.fora?enviar("/adicionar",{nomes:[v.nome]}):enviar("/ign_adicionar",{nome:v.nome})),
    botao(v.revisado?"Desmarcar revisado":"Marcar como revisado",()=>enviar("/ign_revisar",{nome:v.nome})))}
  else botoes.append(botao("Ver de novo",()=>d.replaceWith(cartaoIgnorado(v,true))));
  info.append(botoes);d.append(info);return d}
@@ -423,7 +464,7 @@ mais_imagem.onclick=()=>mexer({op:"arquivo"});mais_texto.onclick=()=>mexer({op:"
 async function carregarPerfil(id){perfil=await (await fetch("/perfil?id="+encodeURIComponent(id))).json();
  opcoes(perfil_config,estado.perfis.map(p=>[p.id,p.nome]),perfil.id);perfil_config.value=perfil.id;
  for(const k of simples)campo(k).value=perfil[k];
- c_elementos.replaceChildren(...perfil.elementos.map(cartaoElemento));excluir_perfil.disabled=perfil.id=="padrao"}
+ c_elementos.replaceChildren(...perfil.elementos.map(cartaoElemento));sonsDoPerfil();excluir_perfil.disabled=perfil.id=="padrao"}
 async function postar(dados){erro_config.textContent="";
  try{const r=await fetch("/perfis",{method:"POST",headers:{"X-Esteira":"1"},body:JSON.stringify(dados)}),j=await r.json();
   if(!r.ok){erro_config.textContent=j.erro||"Falhou";return null}await atualizar();return j.id}

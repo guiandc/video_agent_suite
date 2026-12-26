@@ -52,12 +52,13 @@ def ultimo_projeto(videos):
     return None
 
 
-def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=None, alvo_seg=None,
+def gerar_video(videos, pedido="", sons=None, anterior=None, progresso=None, alvo_seg=None,
                 tipo="full", projeto=""):
     cfg = esteira.carregar_config()
     if progresso:
         cfg["progresso"] = progresso
     cfg["alvo_seg"] = alvo_seg
+    cfg["sons"] = sons
     videos = [str(Path(v).resolve()) for v in videos]
     origem = esteira.raiz(videos)
     # o projeto continua: pedidos e histórico da thumbnail passam para a versão nova.
@@ -72,8 +73,7 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     pasta = esteira.nova_saida(origem, tipo)
     cfg["pedido"] = "\n".join(estado["pedidos"].get("video", []))
     try:
-        clipes = esteira.montar_video(cfg, videos, pasta, com_musica,
-                                      cortes.decisoes(anterior))
+        clipes = esteira.montar_video(cfg, videos, pasta, cortes.decisoes(anterior))
     except andamento.Cancelado:  # a versão pela metade sai; o cache das análises fica
         shutil.rmtree(pasta, ignore_errors=True)
         raise
@@ -83,6 +83,7 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
                   duracao=sum(c["fim"] - c["ini"] for c in clipes))
     # sem alvo, vale o tamanho real; com alvo, a estimativa feita antes de encurtar
     estado["duracao_auto"] = cfg.get("duracao_auto", 0) if alvo_seg else estado["duracao"]
+    estado["aviso_musica"] = cfg.get("aviso_musica", "")
     salvar(pasta, estado)
     return pasta
 

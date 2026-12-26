@@ -31,7 +31,7 @@ def raiz(videos):
     return pastas.pop()
 
 
-def montar_video(cfg, videos, pasta, com_musica=True, fixos=()):
+def montar_video(cfg, videos, pasta, fixos=()):
     """Gera as linhas do tempo, o roteiro e o relatório. Devolve os clipes na ordem final."""
     andamento.passo("Lendo as datas de gravação")
     videos = organizador.listar(cfg, videos)
@@ -115,16 +115,18 @@ def montar_video(cfg, videos, pasta, com_musica=True, fixos=()):
     if not clipes:
         raise RuntimeError("Nada para montar.")
     pos = sum(c["fim"] - c["ini"] for c in clipes)
-    musicas = []
-    if com_musica:
-        print("Escolhendo as músicas...")
-        andamento.passo("Escolhendo as músicas")
-        musicas = musica.aplicar(cfg, clipes, AQUI / cfg["pasta_musicas"], pasta)
+    print("Escolhendo as músicas...")
+    andamento.passo("Escolhendo as músicas")
+    sons = cfg.get("sons") or {"volume": musica.VOLUME, "musicas": [  # pelo editar.bat
+        {"id": str(p), "nome": p.name, "arquivo": p, "momento": "auto", "repetir": True}
+        for p in musica.na_pasta(AQUI / cfg["pasta_musicas"])]}
+    cfg["cache"] = cache
+    musicas, linhas_musica, cfg["aviso_musica"] = musica.aplicar(cfg, clipes, sons, pasta)
     andamento.passo("Gravando a linha do tempo")
     resolve.exportar(clipes, musicas, caminhos.arq(pasta, "timeline.fcpxml", True))
 
     cab = [f"# Relatório\n\nDuração final: {pos / 60:.1f} min, {len(clipes)} cortes"]
-    cab += [f'- música {m["nome"]} a partir de {m["inicio"]:.0f}s ({m["nivel"]})' for m in musicas]
+    cab += linhas_musica
     montagem.escrever(pasta, {**m, "musicas": musicas})
 
     caminhos.arq(pasta, "relatorio.md", True).write_text("\n".join(cab + relatorio), encoding="utf-8")

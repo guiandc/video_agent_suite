@@ -1,8 +1,9 @@
 """Perfis de canal: cada um é uma pasta em perfis/ com perfil.json, fonte e elementos.
 Tudo fica só no computador do dono (a pasta está no .gitignore)."""
-import hashlib, json, re, shutil, unicodedata
+import hashlib, json, re, shutil, unicodedata, uuid
 from pathlib import Path
 from .comum import rodar, perguntar_ia
+from .musica import EXTENSOES, MOMENTOS, VOLUME, na_pasta
 from .projeto import escrever
 
 AQUI = Path(__file__).resolve().parent.parent
@@ -12,6 +13,8 @@ POSICOES = [f"{v}_{h}" for v in ("cima", "meio", "baixo") for h in ("esquerda", 
 CORES = {"white": "#ffffff", "black": "#000000", "yellow": "#ffff00", "red": "#ff0000",
          "green": "#008000", "blue": "#0000ff", "orange": "#ffa500", "cyan": "#00ffff"}
 LIMITE_ARQUIVO = 15 * 1024 * 1024
+LIMITE_MUSICA = 100 * 1024 * 1024
+SOM = {"usar": True, "momento": "auto", "repetir": True}
 TAMANHOS = {"pequeno": 200, "medio": 384, "grande": 640}
 TAMANHO_TEXTO = 195
 FORMATO = 2  # cada elemento (imagem ou texto) com as próprias regras
@@ -420,6 +423,95 @@ def imagem_de(ident, elemento):
     if e["tipo"] != "imagem":
         raise RuntimeError("Esse elemento não é uma imagem.")
     return p / e["arquivo"]
+
+
+def biblioteca(ident, pasta_musicas):
+    """Músicas que o dono pode usar: as adicionadas ao perfil e as da pasta musicas/."""
+    p = pasta(ident)
+    sons = _carregar(p).get("sons", {})
+    nomes = sons.get("nomes", {})
+    lista = [{"id": m["id"], "arquivo": p / m["arquivo"], "origem": m["origem"], "propria": True,
+              "nome": nomes.get(m["id"]) or Path(m["origem"]).stem}
+             for m in sons.get("musicas", []) if (p / m["arquivo"]).is_file()]
+    base = Path(pasta_musicas)
+    for arq in na_pasta(base):
+        chave = "pasta:" + arq.relative_to(base).as_posix()
+        lista.append({"id": chave, "arquivo": arq, "origem": str(arq), "propria": False,
+                      "nome": nomes.get(chave) or arq.stem})
+    return lista
+
+
+def limpar_sons(dados, antes):
+    """Junta o que veio da tela ao que já havia, só com campos e valores conhecidos."""
+    escolhas = {k: dict(v) for k, v in antes.get("escolhas", {}).items()}
+    for chave, novo in dados.get("escolhas", {}).items():
+        e = {**SOM, **escolhas.get(chave, {})}
+        for campo in ("usar", "repetir"):
+            if campo in novo:
+                e[campo] = bool(novo[campo])
+        if novo.get("momento") in MOMENTOS:
+            e["momento"] = novo["momento"]
+        escolhas[str(chave)] = e
+    return {"volume": _numero(dados.get("volume"), 0, 100, antes.get("volume", VOLUME)),
+            "escolhas": escolhas}
+
+
+def sons_padrao(ident, pasta_musicas):
+    """O padrão do perfil, com todas as músicas que existem agora. É o que um projeto copia."""
+    sons = _carregar(pasta(ident)).get("sons", {})
+    guardadas = sons.get("escolhas", {})
+    return {"volume": sons.get("volume", VOLUME),
+            "escolhas": {m["id"]: {**SOM, **guardadas.get(m["id"], {})}
+                         for m in biblioteca(ident, pasta_musicas)}}
+
+
+def _gravar_sons(ident, mudar):
+    p = pasta(ident)
+    perfil = _carregar(p)
+    mudar(perfil.setdefault("sons", {}), p)
+    escrever(p / "perfil.json", perfil)
+
+
+def salvar_sons(ident, dados):
+    """Padrão do perfil: volume, escolhas e, se vierem, os nomes."""
+    def mudar(sons, _):
+        sons.update(limpar_sons(dados, sons))
+        for chave, nome in dados.get("nomes", {}).items():
+            if nome := " ".join(str(nome).split())[:40]:
+                sons.setdefault("nomes", {})[str(chave)] = nome
+    _gravar_sons(ident, mudar)
+
+
+def adicionar_musica(ident, caminho):
+    """Copia o arquivo para o perfil. -> id (o mesmo arquivo não entra duas vezes)"""
+    origem = Path(caminho)
+    if not origem.is_file() or origem.suffix.lower() not in EXTENSOES:
+        raise RuntimeError("Escolha um arquivo de música: " + ", ".join(EXTENSOES))
+    if origem.stat().st_size > LIMITE_MUSICA:
+        raise RuntimeError("Arquivo grande demais (máximo de 100 MB).")
+    novo = []
+
+    def mudar(sons, p):
+        lista = sons.setdefault("musicas", [])
+        igual = next((m for m in lista if m["origem"] == str(origem)), None)
+        chave = igual["id"] if igual else uuid.uuid4().hex[:8]
+        novo.append(chave)
+        if not igual:
+            arq = f"musica_{chave}{origem.suffix.lower()}"
+            shutil.copy(origem, p / arq)
+            lista.append({"id": chave, "arquivo": arq, "origem": str(origem)})
+    _gravar_sons(ident, mudar)
+    return novo[0]
+
+
+def remover_musica(ident, chave):
+    """Tira do perfil a cópia adicionada; o arquivo original do dono não é tocado."""
+    def mudar(sons, p):
+        for m in [m for m in sons.get("musicas", []) if m["id"] == chave]:
+            (p / m["arquivo"]).unlink(missing_ok=True)
+            sons["musicas"].remove(m)
+            sons.get("escolhas", {}).pop(chave, None)
+    _gravar_sons(ident, mudar)
 
 
 def ultimo():
