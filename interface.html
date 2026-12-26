@@ -254,7 +254,7 @@ function abaVideo(e){
   t_cortes.textContent=`Cortes (${l.length})`+(vistos?` · ${vistos} revisado(s)`:"");cortes.replaceChildren();
   if(!e.cortes)return cortes.append(texto("p",e.pasta?"Este projeto é antigo. Monte o vídeo de novo (⟳) para ver os cortes.":"Os cortes aparecem depois que o vídeo for montado."));
   if(!l.length)return cortes.append(texto("p","Nenhum corte foi feito."));
-  cortes.append(texto("p","Devolver um trecho regrava a timeline.fcpxml. Se o DaVinci já a importou, importe de novo."));
+  cortes.append(texto("p","Devolver um trecho regrava a timeline.fcpxml. Se o DaVinci já a importou, importe de novo. Ao montar de novo, os devolvidos continuam no vídeo e os revisados continuam como estão."));
   for(const c of l)cortes.append(cartao(c,e.pasta))});
 }
 function cartaoArquivo(v,ocupado){

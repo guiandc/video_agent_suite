@@ -31,7 +31,7 @@ def raiz(videos):
     return pastas.pop()
 
 
-def montar_video(cfg, videos, pasta, com_musica=True):
+def montar_video(cfg, videos, pasta, com_musica=True, fixos=()):
     """Gera as linhas do tempo, o roteiro e o relatório. Devolve os clipes na ordem final."""
     andamento.passo("Lendo as datas de gravação")
     videos = organizador.listar(cfg, videos)
@@ -58,6 +58,8 @@ def montar_video(cfg, videos, pasta, com_musica=True):
     print("Decidindo os cortes com o vlog inteiro...")
     andamento.passo("Decidindo os cortes com o material inteiro")
     frases = cortador.decidir(cfg, [(a[0], a[2]) for a in analises])
+    # o que o dono já decidiu vale mais que a IA
+    montagem.fixar_frases(fixos, videos, frases)
     # o texto de tudo o que foi gravado, para a sugestão de duração
     caminhos.arq(pasta, "material.txt", True).write_text(tempo.material(cfg, frases), encoding="utf-8")
     duracoes = [a[1]["duracao"] for a in analises]
@@ -83,6 +85,7 @@ def montar_video(cfg, videos, pasta, com_musica=True):
                 novos[0]["fim"] = min(info["duracao"], 8)
             novos[0]["ini"] = 0
         colar = bool(novos) and novos[-1].get("cola", False)
+        novos = montagem.separar(novos, montagem.do_video(fixos, video))
         todos += trechos
         relatorio.append(f"\n## {Path(video).name}\n")
         relatorio += [f'- {x["inicio"]:.1f}s **{x["acao"]}** ({x["motivo"]}): {x["texto"]}'
@@ -93,7 +96,7 @@ def montar_video(cfg, videos, pasta, com_musica=True):
             fala = " ".join(x["texto"] for x in trechos
                             if x["acao"] != "cortar" and c["ini"] <= x["inicio"] < c["fim"])
             cortes.append({"video": video, "info": info, "visao": visao, "fala": fala, **c})
-    if not cortes:
+    if not cortes and not any(d["voltou"] for d in fixos):
         raise RuntimeError("Nada para montar.")
 
     # versão cronológica fica salva para comparar com a do roteirista
@@ -104,6 +107,13 @@ def montar_video(cfg, videos, pasta, com_musica=True):
     clipes = roteirista.roteirizar(cfg, cortes, pasta)
 
     cfg.get("progresso", lambda _: None)("montagem")
+    m = montagem.nova_montagem(videos, [a[1] for a in analises], clipes, frases, fixos)
+    clipes = montagem.montar(m)  # com os trechos que o dono devolveu
+    for c in clipes:
+        c.setdefault("fala", c.get("texto", ""))
+        c.setdefault("visao", "")
+    if not clipes:
+        raise RuntimeError("Nada para montar.")
     pos = sum(c["fim"] - c["ini"] for c in clipes)
     musicas = []
     if com_musica:
@@ -115,7 +125,7 @@ def montar_video(cfg, videos, pasta, com_musica=True):
 
     cab = [f"# Relatório\n\nDuração final: {pos / 60:.1f} min, {len(clipes)} cortes"]
     cab += [f'- música {m["nome"]} a partir de {m["inicio"]:.0f}s ({m["nivel"]})' for m in musicas]
-    montagem.guardar(pasta, videos, [a[1] for a in analises], clipes, frases, musicas)
+    montagem.escrever(pasta, {**m, "musicas": musicas})
 
     caminhos.arq(pasta, "relatorio.md", True).write_text("\n".join(cab + relatorio), encoding="utf-8")
     return clipes

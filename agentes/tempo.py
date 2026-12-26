@@ -87,7 +87,7 @@ def encaixar(cfg, por_arquivo, duracoes):
     if not alvo or not cfg["usar_ia"] or duracao_estimada(cfg, por_arquivo, duracoes) <= alvo * 1.1:
         return
     mantidas = [f for frases in por_arquivo for f in frases
-                if f["acao"] in ("manter", "destaque")]
+                if f["acao"] in ("manter", "destaque") and not f.get("fixa")]
     filas = []
     for bloco in cortador.dividir(mantidas):
         sistema = (

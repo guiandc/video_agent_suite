@@ -72,14 +72,13 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     pasta = esteira.nova_saida(origem, tipo)
     cfg["pedido"] = "\n".join(estado["pedidos"].get("video", []))
     try:
-        clipes = esteira.montar_video(cfg, videos, pasta, com_musica)
+        clipes = esteira.montar_video(cfg, videos, pasta, com_musica,
+                                      cortes.decisoes(anterior))
     except andamento.Cancelado:  # a versão pela metade sai; o cache das análises fica
         shutil.rmtree(pasta, ignore_errors=True)
         raise
     estado["clipes"] = [{k: c[k] for k in ("video", "ini", "fim", "fala", "visao", "destaques")}
                         for c in clipes]
-    if anterior:
-        cortes.herdar_revisados(anterior, pasta)
     estado.update(videos=videos, projeto=projeto, criado=time.time(),
                   duracao=sum(c["fim"] - c["ini"] for c in clipes))
     # sem alvo, vale o tamanho real; com alvo, a estimativa feita antes de encurtar

@@ -8,24 +8,82 @@ from .comum import rodar
 ARQUIVO = "montagem.json"
 
 
-def sobras(videos, infos, clipes, frases):
-    """Intervalos fora do corte que têm fala cortada ou duram 2 s ou mais."""
+def decisoes(pasta):
+    """O que o dono já decidiu numa versão: trechos devolvidos e cortes revisados."""
+    m = ler(pasta) if pasta else None
+    if not m:
+        return []
+    return [{"nome": Path(r["video"]).name, "ini": r["ini"], "fim": r["fim"], "motivo": r["motivo"],
+             "voltou": r["id"] in m["restaurados"], "revisado": r["id"] in m.get("revisados", [])}
+            for r in m["removidos"]
+            if r["id"] in m["restaurados"] or r["id"] in m.get("revisados", [])]
+
+
+def do_video(fixos, video):
+    return [d for d in fixos if d["nome"] == Path(video).name]
+
+
+def no_trecho(frase, a, b):
+    return a <= (frase["inicio"] + frase["fim"]) / 2 < b
+
+
+def fixar_frases(fixos, videos, por_arquivo):
+    """As frases dos trechos decididos seguem o dono, não a IA."""
+    for video, frases in zip(videos, por_arquivo):
+        for d in do_video(fixos, video):
+            for f in frases:
+                if no_trecho(f, d["ini"], d["fim"]):
+                    f.update(acao="manter" if d["voltou"] else "cortar",
+                             motivo="devolvido por você" if d["voltou"] else d["motivo"], fixa=True)
+
+
+def separar(clipes, fixos):
+    """Tira dos clipes de uma gravação os trechos decididos; eles entram à parte."""
+    for d in fixos:
+        novos = []
+        for c in clipes:
+            if d["fim"] <= c["ini"] or d["ini"] >= c["fim"]:
+                novos.append(c)
+                continue
+            for x, y in ((c["ini"], d["ini"]), (d["fim"], c["fim"])):
+                if y - x >= 0.3:
+                    p = {**c, "ini": x, "fim": y,
+                         "destaques": [m for m in c["destaques"] if x <= m[0] < y],
+                         "revisar": [m for m in c.get("revisar", []) if x <= m[0] < y]}
+                    if y != c["fim"]:
+                        p.pop("cola", None)
+                    novos.append(p)
+        clipes = novos
+    return clipes
+
+
+def sobras(videos, infos, clipes, frases, fixos=()):
+    """Intervalos fora do corte que têm fala cortada ou duram 2 s ou mais.
+
+    Os trechos já decididos entram sempre, com os mesmos limites de antes.
+    """
     lista = []
     for video, info, falas in zip(videos, infos, frases):
         fim_anterior = 0
-        mantidos = sorted((c["ini"], c["fim"]) for c in clipes if c["video"] == video)
+        decididos = do_video(fixos, video)
+        mantidos = sorted((c["ini"], c["fim"]) for c in [*clipes, *decididos]
+                          if c.get("video", video) == video)
+        achados = []
         for ini, fim in mantidos + [(info["duracao"], info["duracao"])]:
             a, b = fim_anterior, min(ini, info["duracao"])
             fim_anterior = max(fim_anterior, fim)
             if b - a < 0.3:
                 continue
-            dentro = [f for f in falas if a <= (f["inicio"] + f["fim"]) / 2 < b]
+            dentro = [f for f in falas if no_trecho(f, a, b)]
             cortadas = [f for f in dentro if f.get("acao") == "cortar"]
             if cortadas or b - a >= 2:
                 motivos = dict.fromkeys(f.get("motivo", "") for f in cortadas)
-                lista.append({"id": len(lista), "video": video, "info": info, "ini": a, "fim": b,
-                              "texto": " ".join(f["texto"] for f in dentro),
-                              "motivo": "; ".join(m for m in motivos if m)})
+                achados.append({"ini": a, "fim": b, "motivo": "; ".join(m for m in motivos if m)})
+        for r in sorted(achados + decididos, key=lambda r: r["ini"]):
+            texto = " ".join(f["texto"] for f in falas if no_trecho(f, r["ini"], r["fim"]))
+            lista.append({"id": len(lista), "video": video, "info": info, "ini": r["ini"],
+                          "fim": r["fim"], "texto": texto, "motivo": r["motivo"],
+                          "voltou": r.get("voltou", False), "revisado": r.get("revisado", False)})
     return lista
 
 
@@ -45,9 +103,11 @@ def escrever(pasta, montagem):
                                  encoding="utf-8")
 
 
-def guardar(pasta, videos, infos, clipes, frases, musicas):
-    escrever(pasta, {"videos": videos, "clipes": clipes, "musicas": musicas,
-                     "removidos": sobras(videos, infos, clipes, frases), "restaurados": []})
+def nova_montagem(videos, infos, clipes, frases, fixos=()):
+    removidos = sobras(videos, infos, clipes, frases, fixos)
+    marcas = {k: [r["id"] for r in removidos if r.pop(k)] for k in ("voltou", "revisado")}
+    return {"videos": videos, "clipes": clipes, "removidos": removidos,
+            "restaurados": marcas["voltou"], "revisados": marcas["revisado"]}
 
 
 def montar(m):
@@ -100,19 +160,6 @@ def revisar(pasta, numero):
     lista = m.setdefault("revisados", [])
     lista.remove(numero) if numero in lista else lista.append(numero)
     escrever(pasta, m)
-
-
-def herdar_revisados(anterior, pasta):
-    """Ao montar de novo, o mesmo corte continua revisado."""
-    velha, nova = ler(anterior), ler(pasta)
-    if not velha or not nova:
-        return
-    vistos = [r for r in velha["removidos"] if r["id"] in velha.get("revisados", [])]
-    nova["revisados"] = [
-        r["id"] for r in nova["removidos"]
-        if any(Path(v["video"]).name == Path(r["video"]).name and abs(v["ini"] - r["ini"]) < 0.5
-               and abs(v["fim"] - r["fim"]) < 0.5 for v in vistos)]
-    escrever(pasta, nova)
 
 
 def quadro(cfg, pasta, numero):
