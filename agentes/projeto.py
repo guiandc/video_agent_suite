@@ -36,7 +36,7 @@ def gravar(raiz, videos, edicao=None, arq=None):
     if arq.exists():  # mantém o que já foi revisado
         antes = json.loads(arq.read_text(encoding="utf-8"))
         dados.update({k: antes[k] for k in ("revisados", "alvo", "tipo", "finais", "giros",
-                                              "perfil", "sons") if k in antes})
+                                              "perfil", "sons", "modo") if k in antes})
     escrever(arq, dados)
     return arq
 
@@ -146,6 +146,17 @@ def sons(arq):
 def anotar_sons(arq, dados_sons):
     dados = json.loads(arq.read_text(encoding="utf-8"))
     dados["sons"] = dados_sons
+    escrever(arq, dados)
+
+
+def modo(arq):
+    """Modo de edição escolhido, ou None. Os projetos de antes da v1.18.0 são vlog."""
+    return json.loads(arq.read_text(encoding="utf-8")).get("modo") if arq and arq.exists() else None
+
+
+def anotar_modo(arq, ident):
+    dados = json.loads(arq.read_text(encoding="utf-8"))
+    dados["modo"] = ident
     escrever(arq, dados)
 
 

@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
 from agentes import cortes, davinci, estudio, projeto, registro, tempo, versoes
-from agentes import andamento, caminhos, camadas, giro, legendas, musica, perfis
+from agentes import andamento, caminhos, camadas, giro, legendas, modos, musica, perfis
 from agentes.comum import info_video, rodar
 
 AQUI = Path(__file__).resolve().parent
@@ -13,7 +13,7 @@ PORTA = 8765
 trava = threading.Lock()
 situacao = {"ocupado": "", "erro": "", "pasta": None, "videos": [],
             "raiz": None, "projeto": None, "etapa": "", "aviso": "", "perfil": None,
-            "sons": None}
+            "sons": None, "modo": None}
 
 
 def escolher_videos():
@@ -119,11 +119,23 @@ def mudar_sons(dados):
         situacao["aviso"] = "Salvo como padrão do perfil."
 
 
+def modo_atual():
+    return projeto.modo(situacao["projeto"]) or situacao["modo"] or modos.PADRAO
+
+
+def mudar_modo(ident):
+    situacao["modo"] = modos.validar(ident)
+    if situacao["projeto"]:
+        projeto.anotar_modo(situacao["projeto"], ident)
+
+
 def anotar():
     """Grava o arquivo do projeto com o que está carregado."""
     situacao["projeto"] = projeto.gravar(situacao["raiz"], situacao["videos"],
                                          situacao["pasta"], situacao["projeto"])
     projeto.anotar_perfil(situacao["projeto"], situacao["perfil"] or perfis.ultimo())
+    if not projeto.modo(situacao["projeto"]):
+        projeto.anotar_modo(situacao["projeto"], situacao["modo"] or modos.PADRAO)
     if not projeto.sons(situacao["projeto"]):  # o projeto copia o padrão e não muda com ele
         projeto.anotar_sons(situacao["projeto"], situacao["sons"] or perfis.sons_padrao(
             projeto.perfil(situacao["projeto"]), pasta_musicas()))
@@ -132,7 +144,7 @@ def anotar():
 def abrir_projeto(arquivo):
     raiz, videos, edicao = projeto.ler(arquivo)
     situacao.update(raiz=raiz, videos=videos, pasta=edicao, projeto=Path(arquivo),
-                    perfil=projeto.perfil(Path(arquivo)), sons=None)
+                    perfil=projeto.perfil(Path(arquivo)), sons=None, modo=None)
     faltam = [Path(v).name for v in videos if not Path(v).is_file()]
     if faltam:
         situacao["erro"] = "Não achei estes vídeos: " + ", ".join(faltam)
@@ -156,6 +168,7 @@ def executar(dados):
             situacao["ocupado"] = "Montando o vídeo (pode demorar)..."
             situacao["etapa"] = "analise"
             anotar()  # antes de processar, para poder retomar se parar no meio
+            modos.validar(modo_atual())  # projeto de versão mais nova, com outro modo
             endireitar(situacao["videos"])
             if not situacao["pasta"]:  # a primeira passada é o pré-filtro, sem alvo
                 projeto.escolher_alvo(situacao["projeto"], None)
@@ -590,6 +603,7 @@ def ver_estado():
             "thumb_data": data_thumb(pasta, estado), "legendas": ver_legendas(pasta), "arquivos": arquivos(),
             "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "versoes": ver_versoes(), "tempo": ver_tempo(pasta, estado),
             "perfis": perfis.listar(),
+            "modo": modo_atual(), "modos": [[k, n, pronto] for k, (n, pronto) in modos.MODOS.items()],
             "perfil": perfil_atual(),
             "sons": ver_sons(sons_do_video(), perfil_atual()) if situacao["videos"] else None,
             "ocupado": ocupado, "andamento": agora, "aviso": aviso, "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
@@ -766,7 +780,7 @@ class Pagina(BaseHTTPRequestHandler):
                     pasta = estudio.ultimo_projeto(videos)  # valida a seleção
                     raiz = esteira.raiz(videos)
                     situacao.update(raiz=raiz, videos=videos, pasta=pasta, perfil=perfis.ultimo(),
-                                    sons=None,
+                                    sons=None, modo=None,
                                     projeto=projeto.achar(raiz, videos))
                     if situacao["projeto"]:
                         abrir_projeto(situacao["projeto"])
@@ -880,6 +894,13 @@ class Pagina(BaseHTTPRequestHandler):
                 situacao["erro"] = str(e)
             finally:
                 trava.release()
+        elif self.path == "/modo" and situacao["videos"]:
+            try:
+                mudar_modo(dados.get("modo"))
+            except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
         elif self.path == "/sons" and situacao["videos"]:
             try:
                 mudar_sons(dados)
@@ -896,7 +917,7 @@ class Pagina(BaseHTTPRequestHandler):
             finally:
                 trava.release()
         elif self.path == "/fechar":
-            situacao.update(pasta=None, videos=[], raiz=None, projeto=None, perfil=None, sons=None)
+            situacao.update(pasta=None, videos=[], raiz=None, projeto=None, perfil=None, sons=None, modo=None)
             trava.release()
         elif self.path in ("/cortes", "/revisado", "/davinci", "/gimp") and situacao["pasta"]:
             try:

@@ -109,7 +109,7 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  <div id="linha_status"></div><div id="erro"></div>
  <div id="conteudo"><div class="caixa">
   <div id="arquivos">
-   <div class="acoes"><button id="processar"></button>
+   <div class="acoes"><label>Modo <select id="modo" title="Como decidir o que importa no vídeo"></select></label><button id="processar"></button>
     <b id="total_min" title="Soma dos vídeos selecionados"></b></div>
    <p id="lista"></p>
    <small id="saida"></small>
@@ -213,7 +213,7 @@ function mostrar(e){
  if(e.erro){erro.textContent=e.erro;
   if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
  // só redesenha quando algo muda, para não atrapalhar quem está digitando
- const chave=JSON.stringify([tela,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.legendas,idioma,e.final,e.arquivos,e.raiz,e.tempo,e.versoes,e.ocupado]);
+ const chave=JSON.stringify([tela,e.modo,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.legendas,idioma,e.final,e.arquivos,e.raiz,e.tempo,e.versoes,e.ocupado]);
  if(chave==desenhado)return;desenhado=chave;
  titulo_tela.textContent=t.nome;
  menu.querySelectorAll("[data-tela]").forEach(b=>{b.classList.toggle("ativo",b.dataset.tela==tela);const s=e.etapas[b.dataset.tela];
@@ -225,6 +225,8 @@ function mostrar(e){
  arquivos.hidden=tela!="arquivos";recarregar.hidden=!t.item;chat.hidden=!t.item||!!t.semchat;
  recarregar.title=t.item=="video"?"Montar o vídeo de novo":"Gerar outra versão";
  pedido.placeholder=t.dica||"";
+ opcoes(modo,e.modos.map(([k,nome,pronto])=>[k,pronto?nome:nome+" (em breve)"]),e.modo);
+ for(const o of modo.options)o.disabled=!e.modos.find(m=>m[0]==o.value)[2];modo.disabled=!!e.ocupado;
  const n=e.videos.length,plural=n==1?"vídeo":"vídeos";
  processar.textContent=e.pasta&&!e.incompleta?"Reprocessar":`Processar ${n} ${plural}`;
  lista.textContent=`${n} de ${e.arquivos.length} vídeo(s) selecionado(s). Verde: já processado. Azul: novo. Apagado: fora.`;
@@ -431,6 +433,7 @@ function cartao(c,pasta,mostrarTudo){
 function opcoes(s,lista,valor){const k=JSON.stringify(lista);
  if(s.dataset.lista!==k){s.dataset.lista=k;s.replaceChildren(...lista.map(([v,n])=>new Option(n,v)))}
  if(document.activeElement!==s)s.value=valor}
+modo.onchange=()=>{modo.blur();enviar("/modo",{modo:modo.value})};
 perfil_projeto.onchange=()=>{perfil_projeto.blur();enviar("/perfil",{id:perfil_projeto.value})};
 let perfil=null;
 const simples=["nome","texto_fixo"];

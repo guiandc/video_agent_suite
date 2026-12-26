@@ -43,13 +43,15 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
 - `agentes/`: estudio (cada item da tela), projeto (`.v-project`), versoes (full, hack, short,
   mid, long, custom), caminhos (pastas de cada versão), cortes, cortador, fala, tempo,
   roteirista, publicacao, legendas, camadas (thumbnail `.ora`), giro, andamento (progresso e
-  cancelar), registro (logs), perfis (identidade de cada canal, em `perfis/`).
+  cancelar), registro (logs), perfis (identidade de cada canal, em `perfis/`), musica (trilha),
+  modos (modo de edição).
 
 ## Regras do dono
 - IA só onde é preciso julgamento; o resto é código. Sem mensalidades.
 - O editor enxerga o material inteiro antes de cortar. Takes repetidos: ficar com o mais fluido.
 - "ééé" longo: separar e marcar para revisão, sem remover.
-- Música escolhida pelas ondas sonoras, baixa e simples.
+- Música baixa e simples, igualada pelo volume percebido. Pela onda sonora; a IA só julga o
+  clima quando há músicas marcadas para momentos diferentes.
 - Vídeos sempre na horizontal: celular marcado como vertical é virado no próprio arquivo.
 - Falha da IA mostra o motivo e ⟳; nunca um número inventado no lugar.
 - Versões antigas de projeto continuam abrindo; não mover os arquivos delas.
@@ -58,8 +60,9 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
   do canal ou pessoais do dono.
 
 ## Estado atual (26/12/2026)
-- v1.16.1 (regras por elemento; tela inteira e opacidade), testada só com IA simulada; falta o dono
-  testar no Windows (janela de escolher arquivo) e ver se o Qwen entende as regras.
+- v1.18.0 (tela Sons e seletor de modo), testada só com IA e Whisper simulados.
+- v1.16.1 (regras por elemento; tela inteira e opacidade): falta o dono testar no Windows (janela
+  de escolher arquivo) e ver se o Qwen entende as regras.
 - O dono confirmou: giro no arquivo, Cancelar, Copiar e decisões nos cortes ao montar de novo.
   Falta confirmar: tags. Perfis: em ajuste conforme o uso dele.
 - Pendente, se o dono quiser: tempo personalizado em vídeos curtos (aceitar mm:ss).
@@ -81,3 +84,6 @@ versões está no `CHANGELOG.md`.
   Opção nova de estilo entra no perfil, não em `estilo/` (que só alimenta o Padrão e o `editar.bat`).
 - 26/12/2026: cada elemento da thumbnail (imagem ou texto) tem `regras` próprias; a IA lê um por vez, só quando
   as regras mudam (`perfis.interpretar`), e o código aplica os valores guardados.
+- 26/12/2026: modos de edição ficam neste projeto; a ordem é história, competitivo e edit. O vlog não
+  muda. Modo (como cortar) é separado da duração (full, short...).
+- 26/12/2026: som tem padrão no perfil e ajuste por vídeo (`.v-project`, cópia feita na criação).

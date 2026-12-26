@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.18.0 (26/12/2026)
+- Seletor de modo na tela Arquivos, salvo no projeto. Por enquanto só Vlog está disponível; Gameplay história, Gameplay competitivo e Edit com música aparecem como "em breve".
+
 ## 1.17.0 (26/12/2026)
 - Tela Sons: volume geral da música e, para cada uma, usar ou não, o momento (automático, tranquilo, animado, triste, tensão) e se pode repetir. Vale só para o vídeo.
 - Configurações > Sons: o padrão do perfil, que os projetos novos copiam. Dá para adicionar, renomear e remover músicas.
