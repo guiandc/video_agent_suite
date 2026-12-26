@@ -5,11 +5,14 @@ Os arquivos são ordenados pela data de gravação. O resultado fica em `saida/<
 `video/timeline.fcpxml` (ordem do roteiro), `video/timeline_cronologica.fcpxml` (para comparar),
 `roteiro/`, `textos/`, `legendas/` (português e inglês), `thumbnail/` (com as camadas), `relatorio.md` e a música em `video/musicas/`.
 
-## Estilo das thumbnails
-Edite `estilo/estilo.json` (cores, posições, regras) e coloque os PNGs com fundo
-transparente em `estilo/elementos/`, por exemplo `logo.png` e `seta.png`.
-A fonte é a `fonte_thumb` do `config.json`. Em `estilo/canal.txt`, escreva o texto fixo
-de toda descrição (links, redes).
+## Perfis
+Na página inicial da interface, escolha o perfil do canal ou clique em **Configurações** para
+criar e editar: logo, fonte, cores e regras da thumbnail, elementos extras e o texto fixo da
+descrição. O projeto guarda o perfil usado.
+
+Os perfis ficam em `perfis/`, só no seu computador: **faça cópia dessa pasta**. Na primeira vez,
+o perfil Padrão é criado a partir de `estilo/`; depois disso, a interface usa só `perfis/`.
+O `editar.bat` (linha de comando) continua usando os arquivos de `estilo/`.
 
 ## Arquivos obrigatórios (crie antes de rodar)
 

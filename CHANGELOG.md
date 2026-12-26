@@ -2,6 +2,13 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.13.0 (26/12/2026)
+- Perfis de canal: seletor e Configurações na página inicial, e troca de perfil dentro do projeto.
+- Cada perfil tem logo, fonte, cores, regras e posição da frase, contraste, saturação e texto fixo da descrição.
+- Elementos extras na thumbnail, com posição, tamanho e quando usar ("sempre" ou uma situação que a IA julga).
+- Botão Salvar e testar, que mostra uma thumbnail de exemplo sem usar a IA.
+- O estilo que já era usado vira o perfil Padrão.
+
 ## 1.12.0 (26/12/2026)
 - Ao montar o vídeo de novo, as decisões nos cortes são mantidas: os devolvidos continuam no vídeo e os revisados continuam dentro ou fora, como estavam.
 

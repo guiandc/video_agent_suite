@@ -22,4 +22,5 @@ estilo/canal.txt
 estilo/elementos/*
 !estilo/elementos/*.exemplo.png
 *.v-project
+perfis/
 logs/

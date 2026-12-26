@@ -43,7 +43,7 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
 - `agentes/`: estudio (cada item da tela), projeto (`.v-project`), versoes (full, hack, short,
   mid, long, custom), caminhos (pastas de cada versão), cortes, cortador, fala, tempo,
   roteirista, publicacao, legendas, camadas (thumbnail `.ora`), giro, andamento (progresso e
-  cancelar), registro (logs).
+  cancelar), registro (logs), perfis (identidade de cada canal, em `perfis/`).
 
 ## Regras do dono
 - IA só onde é preciso julgamento; o resto é código. Sem mensalidades.
@@ -54,10 +54,11 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
 - Falha da IA mostra o motivo e ⟳; nunca um número inventado no lugar.
 - Versões antigas de projeto continuam abrindo; não mover os arquivos delas.
 - O repositório é público: nunca versionar `config.json`, `cache/`, `saida/`, `logs/`,
-  `*.v-project`, músicas, logo, `estilo/estilo.json` ou `estilo/canal.txt`, nem informações
+  `*.v-project`, `perfis/`, músicas, logo, `estilo/estilo.json` ou `estilo/canal.txt`, nem informações
   do canal ou pessoais do dono.
 
 ## Estado atual (26/12/2026)
+- v1.13.0 (perfis de canal), testada só com IA e Whisper simulados; o dono ainda não testou.
 - v1.12.0 (decisões nos cortes mantidas ao montar de novo), testada só com IA e Whisper simulados.
 - v1.11.1: o dono processou os arquivos e gerou a thumbnail do vídeo final sem problemas. Falta
   ele confirmar: giro no arquivo, Cancelar (se o LM Studio para de gerar), tags e botões Copiar.
@@ -65,7 +66,8 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
 - Script do DaVinci não funcionou no teste dele (motivo desconhecido).
 
 ## Próximas ideias (não implementar sem pedido)
-Shorts verticais; marcar trechos para gameplay; lives. Ver também `IDEIAS.md`.
+Shorts verticais; marcar trechos para gameplay; lives; etiquetas (jogo, série, episódio); modo
+gameplay no mesmo repositório; identidade no vídeo (vinheta, marca-d'água). Ver também `IDEIAS.md`.
 
 ## Decisões
 Anote aqui, com data e uma linha, só o que ainda não está descrito acima. O histórico das
@@ -75,3 +77,5 @@ versões está no `CHANGELOG.md`.
   informa o progresso com `andamento.passo`. Sem previsão de término na tela.
 - 26/12/2026: ao montar de novo, devolvidos e revisados ficam como o dono decidiu (acima da IA e do
   tempo escolhido); devolvido não precisa ser revisado. Corte nem devolvido nem revisado: a IA decide.
+- 26/12/2026: identidade do canal fica no perfil (`perfis/<id>/perfil.json`), e o `.v-project` guarda o id.
+  Opção nova de estilo entra no perfil, não em `estilo/` (que só alimenta o Padrão e o `editar.bat`).

@@ -55,7 +55,13 @@ nav #abrir_pasta{order:1;margin-top:auto;border:1px solid #333a48;border-radius:
 nav #abrir_pasta:hover{border-color:#4f7cff;background:#222734}
 #abrir_pasta span{flex:1;min-width:0;display:flex;flex-direction:column}#abrir_pasta b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #abrir_pasta i{font-style:normal;color:#777}
-.versao{color:#666;font-size:11px}nav .versao{order:2;text-align:center}
+.versao{color:#666;font-size:11px}
+.escolha_perfil{margin-bottom:22px;display:flex;gap:8px;align-items:center;justify-content:center}#inicio .escolha_perfil button{font-size:15px;padding:8px 14px;margin:0}
+nav label{font-size:11px;color:#999;padding:4px 0 8px;display:flex;flex-direction:column;gap:4px}
+#config{position:fixed;inset:0;z-index:10;background:#15171c;overflow:auto;padding:20px}
+#config fieldset{border:1px solid #2a2e37;border-radius:10px;margin:0 0 14px;padding:12px 16px}#config legend{font-weight:bold;padding:0 6px}
+#config .linha{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:8px 0}#config textarea{width:100%}
+#config input[type=number]{width:90px}#previa_perfil{margin-bottom:14px}#erro_config{color:#ff7b7b;white-space:pre-wrap}nav .versao{order:2;text-align:center}
 #rodape_inicio{position:fixed;left:0;right:0;bottom:10px}
 #versoes{margin:0 0 10px;padding:0;background:none;position:relative}#versoes summary{border:1px solid #333a48;border-radius:8px;padding:7px 10px;font-size:13px;font-weight:normal}
 #versoes div{position:absolute;z-index:5;left:0;width:230px;max-height:50vh;overflow:auto;background:#222734;border:1px solid #333a48;border-radius:8px;margin-top:4px;padding:4px}
@@ -74,12 +80,14 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
 </style>
 <div id="inicio">
  <h1>Video Agent Suite</h1><div class="por">by guiandc</div>
+ <div class="escolha_perfil"><label for="perfil_inicio">Perfil</label><select id="perfil_inicio"></select><button class="chip" id="abrir_config">⚙ Configurações</button></div>
  <button id="novo">Novo projeto</button><button id="abrir_p">Abrir projeto</button>
  <div id="erro_inicio"></div>
  <small class="versao" id="rodape_inicio"><span id="versao_inicio"></span> · <a class="ver_logs">logs</a></small>
 </div>
 <div id="app" hidden>
 <nav id="menu"><button id="marca" title="Voltar à página inicial">Video Agent Suite</button>
+ <label>Perfil<select id="perfil_projeto" title="Vale para a próxima thumbnail e para a descrição"></select></label>
  <details id="versoes" hidden><summary title="Versões deste projeto"></summary><div></div></details>
  <button id="abrir_pasta" title="Abrir a pasta no explorador">
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"/></svg>
@@ -117,6 +125,23 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  </div></div>
 </main>
 </div>
+<div id="config" hidden><div class="caixa">
+ <div class="linha"><button id="fechar_config" class="chip">‹ Voltar</button><select id="perfil_config"></select>
+  <button class="chip" id="novo_perfil">Novo</button><button class="chip" id="duplicar_perfil">Duplicar</button><button class="chip" id="excluir_perfil">Excluir</button></div>
+ <fieldset><legend>Perfil</legend><label>Nome <input type="text" id="c_nome" maxlength="40"></label></fieldset>
+ <fieldset><legend>Logo</legend><div class="linha"><span id="estado_logo"></span><input type="file" id="f_logo" accept="image/png,image/jpeg"><button class="chip" id="tirar_logo">Remover</button></div>
+  <div class="linha"><label>Posição <select id="c_logo_posicao"></select></label><label>Largura <input type="number" class="campo" id="c_logo_largura" min="40" max="1920"></label></div></fieldset>
+ <fieldset><legend>Texto da thumbnail</legend><div class="linha"><span id="estado_fonte"></span><input type="file" id="f_fonte" accept=".ttf,.otf"><button class="chip" id="tirar_fonte">Remover</button></div>
+  <div class="linha"><label>Cor <input type="color" id="c_cor_texto"></label><label>Cor da borda <input type="color" id="c_cor_borda"></label>
+   <label>Espessura <input type="number" class="campo" id="c_espessura_borda" min="0" max="30"></label><label>Posição <select id="c_posicao_texto"></select></label></div>
+  <label>Regras da frase<textarea id="c_regras" rows="2"></textarea></label></fieldset>
+ <fieldset><legend>Imagem de fundo</legend><div class="linha"><label>Contraste <input type="number" class="campo" id="c_contraste" min="0.5" max="2" step="0.1"></label><label>Saturação <input type="number" class="campo" id="c_saturacao" min="0" max="3" step="0.1"></label></div></fieldset>
+ <fieldset><legend>Elementos</legend><small>Imagens extras (PNG com fundo transparente fica melhor). Em "quando usar", escreva "sempre" ou a situação, e a IA decide.</small>
+  <div id="c_elementos"></div><div class="linha">Adicionar <input type="file" id="f_elemento" accept="image/png,image/jpeg"></div></fieldset>
+ <fieldset><legend>Descrição</legend><label>Texto fixo, colocado no fim de toda descrição<textarea id="c_texto_fixo" rows="5"></textarea></label></fieldset>
+ <div class="linha"><button id="salvar_perfil">Salvar</button><button class="chip" id="testar_perfil">Salvar e testar</button><span id="erro_config"></span></div>
+ <img id="previa_perfil" alt="Thumbnail de exemplo" hidden>
+</div></div>
 <div id="registro" hidden><div><button id="copiar_logs">Copiar</button> <button id="fechar_logs">Fechar</button></div><pre></pre></div>
 <div id="janela" hidden><video controls></video><button>Fechar</button></div>
 <script>
@@ -166,6 +191,7 @@ function mostrar(e){
  // só troca quando muda, para não apagar a instrução do DaVinci
  if(linha!==ultima_linha)linha_status.textContent=ultima_linha=linha;
  erro_inicio.textContent=e.erro;
+ for(const s of [perfil_inicio,perfil_projeto]){opcoes(s,e.perfis.map(p=>[p.id,p.nome]),e.perfil);s.disabled=!!e.ocupado}
  desenharAndamento(e);
  const dentro=e.videos.length>0;inicio.hidden=dentro;app.hidden=!dentro;
  if(!dentro){document.querySelectorAll("#aba_video details").forEach(d=>d.open=false);tela="arquivos";rascunhos={};enviado=null;partes={};pedido.value="";erro.textContent="";desenhado="";return}
@@ -355,6 +381,52 @@ function cartao(c,pasta,mostrarTudo){
    botao(c.revisado?"Desmarcar revisado":"Marcar como revisado",()=>enviar("/revisado",{id:c.id})))}
  else botoes.append(botao("Ver de novo",()=>d.replaceWith(cartao(c,pasta,true))));
  info.append(botoes);d.append(info);return d}
+function opcoes(s,lista,valor){const k=JSON.stringify(lista);
+ if(s.dataset.lista!==k){s.dataset.lista=k;s.replaceChildren(...lista.map(([v,n])=>new Option(n,v)))}
+ if(document.activeElement!==s)s.value=valor}
+perfil_inicio.onchange=()=>{perfil_inicio.blur();enviar("/perfil",{id:perfil_inicio.value})};
+perfil_projeto.onchange=()=>{perfil_projeto.blur();enviar("/perfil",{id:perfil_projeto.value})};
+let perfil=null;
+const lugares=["cima","meio","baixo"].flatMap(v=>["esquerda","centro","direita"].map(h=>[v+"_"+h,(v+", "+h).replace("meio, centro","centro")]));
+const nomes_layout={texto_embaixo:"Embaixo",texto_em_cima:"Em cima",texto_a_esquerda:"À esquerda"};
+const simples=["nome","regras","texto_fixo","cor_texto","cor_borda","espessura_borda","contraste","saturacao","posicao_texto"];
+const campo=k=>document.getElementById("c_"+k);
+function formulario(){const d={logo:{posicao:c_logo_posicao.value,largura:c_logo_largura.value}};
+ for(const k of simples)d[k]=campo(k).value;
+ d.elementos=[...c_elementos.children].map(l=>({arquivo:l.dataset.arquivo,posicao:l.querySelector("select").value,largura:l.querySelector("input[type=number]").value,quando:l.querySelector("input[type=text]").value}));
+ return d}
+function linhaElemento(e){const l=document.createElement("div"),s=document.createElement("select"),n=document.createElement("input"),q=document.createElement("input");
+ l.className="linha";l.dataset.arquivo=e.arquivo;opcoes(s,lugares,e.posicao);n.type="number";n.className="campo";n.value=e.largura;n.title="Largura";q.type="text";q.value=e.quando;q.style.flex=1;q.placeholder="quando usar";
+ const x=botao("Remover",()=>mexer({op:"remover",arquivo:e.arquivo}));x.className="chip";l.append(texto("b",e.nome),s,n,q,x);return l}
+async function carregarPerfil(id){perfil=await (await fetch("/perfil?id="+encodeURIComponent(id))).json();
+ opcoes(perfil_config,estado.perfis.map(p=>[p.id,p.nome]),perfil.id);perfil_config.value=perfil.id;
+ opcoes(c_logo_posicao,lugares,perfil.logo.posicao);c_logo_largura.value=perfil.logo.largura;
+ opcoes(c_posicao_texto,[["","A IA escolhe"],...Object.keys(perfil.layouts).map(k=>[k,nomes_layout[k]||k])],perfil.posicao_texto);
+ for(const k of simples)campo(k).value=perfil[k];
+ estado_logo.textContent=perfil.tem_logo?"Logo enviada.":"Sem logo.";tirar_logo.hidden=!perfil.tem_logo;
+ estado_fonte.textContent=perfil.tem_fonte?"Fonte própria.":"Fonte padrão (config.json).";tirar_fonte.hidden=!perfil.tem_fonte;
+ c_elementos.replaceChildren(...perfil.elementos.map(linhaElemento));excluir_perfil.disabled=perfil.id=="padrao"}
+async function postar(dados){erro_config.textContent="";
+ try{const r=await fetch("/perfis",{method:"POST",headers:{"X-Esteira":"1"},body:JSON.stringify(dados)}),j=await r.json();
+  if(!r.ok){erro_config.textContent=j.erro||"Falhou";return null}await atualizar();return j.id}
+ catch{erro_config.textContent="Sem resposta. A janela preta está aberta?";return null}}
+const salvar=()=>postar({op:"salvar",id:perfil.id,perfil:formulario()});
+// grava o que está no formulário antes, para o envio ou a remoção não perder o que foi digitado
+async function mexer(dados){if(!await salvar())return;const id=await postar({...dados,id:perfil.id});if(id)await carregarPerfil(id)}
+for(const [el,tipo] of [[f_logo,"logo"],[f_fonte,"fonte"],[f_elemento,"elemento"]])el.onchange=()=>{const a=el.files[0];if(!a)return;
+ const r=new FileReader();r.onload=async()=>{await mexer({op:"enviar",tipo,nome:a.name,dados:r.result.split(",")[1]||""});el.value=""};r.readAsDataURL(a)};
+tirar_logo.onclick=()=>mexer({op:"remover",arquivo:"logo.png"});tirar_fonte.onclick=()=>mexer({op:"remover",arquivo:"fonte.ttf"});
+abrir_config.onclick=async()=>{erro_config.textContent="";previa_perfil.hidden=true;await carregarPerfil(perfil_inicio.value);config.hidden=false};
+fechar_config.onclick=()=>config.hidden=true;
+perfil_config.onchange=()=>{previa_perfil.hidden=true;erro_config.textContent="";carregarPerfil(perfil_config.value)};
+async function novoPerfil(copiar){if(copiar&&!await salvar())return;const nome=prompt("Nome do perfil:");if(!nome)return;const id=await postar({op:"criar",nome,copiar,id:perfil.id});if(id){previa_perfil.hidden=true;await carregarPerfil(id)}}
+novo_perfil.onclick=()=>novoPerfil(false);duplicar_perfil.onclick=()=>novoPerfil(true);
+excluir_perfil.onclick=async()=>{if(!confirm(`Excluir o perfil "${perfil.nome}"? A logo, a fonte e os elementos dele são apagados.`))return;
+ const id=await postar({op:"excluir",id:perfil.id});if(id){previa_perfil.hidden=true;await carregarPerfil(id)}};
+salvar_perfil.onclick=async()=>{const id=await salvar();if(id){await carregarPerfil(id);erro_config.textContent="Salvo."}};
+testar_perfil.onclick=async()=>{const id=await salvar();if(!id)return;await carregarPerfil(id);
+ previa_perfil.onerror=()=>{previa_perfil.hidden=true;erro_config.textContent="Não consegui gerar o exemplo. Veja os logs."};
+ previa_perfil.onload=()=>{previa_perfil.hidden=false;previa_perfil.scrollIntoView()};previa_perfil.src="/perfil_previa?id="+encodeURIComponent(id)+"&t="+Date.now()};
 const tocador=janela.querySelector("video");
 // se o navegador não tocar o formato original (ex.: HEVC), pede uma cópia leve
 function assistir(src,reserva){tocador.onerror=()=>{if(reserva&&janela.hidden===false){tocador.src=reserva;reserva=null;tocador.play().catch(()=>{})}};tocador.src=src;janela.hidden=false;tocador.play().catch(()=>{})}
