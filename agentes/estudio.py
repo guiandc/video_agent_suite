@@ -2,7 +2,7 @@
 import time, json, operator, shutil, tempfile
 from pathlib import Path
 import esteira
-from . import andamento, caminhos, camadas, cortes, publicacao, versoes
+from . import andamento, caminhos, camadas, cortes, perfis, publicacao, versoes
 from .projeto import escrever
 from .comum import perguntar_ia, rodar
 
@@ -87,18 +87,16 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     return pasta
 
 
-def descricao_completa(texto, capitulos):
+def descricao_completa(texto, capitulos, perfil):
     """Como vai para o YouTube: com os capítulos e o texto fixo do canal."""
     texto = publicacao.com_capitulos(texto, capitulos)
-    fixo = AQUI / "estilo" / "canal.txt"
-    if fixo.exists():
-        texto = f"{texto}\n\n{fixo.read_text(encoding='utf-8').strip()}".strip()
-    return texto
+    fixo = perfis.ler(perfil)["texto_fixo"]
+    return f"{texto}\n\n{fixo}".strip() if fixo else texto
 
 
-def gravar_texto(pasta, tipo, texto):
+def gravar_texto(pasta, tipo, texto, perfil):
     if tipo == "descricao":
-        texto = descricao_completa(texto, (carregar(pasta) or {}).get("capitulos"))
+        texto = descricao_completa(texto, (carregar(pasta) or {}).get("capitulos"), perfil)
     caminhos.arq(pasta, f"{tipo}.txt", True).write_text(texto, encoding="utf-8")
 
 
@@ -111,7 +109,7 @@ def resumo(estado):
     return "\n".join(c["fala"] or c["visao"] for c in estado["clipes"])[:9000]
 
 
-def gerar_texto(pasta, tipo, pedido=""):
+def gerar_texto(pasta, tipo, pedido="", perfil=None):
     cfg, estado = esteira.carregar_config(), carregar(pasta)
     if pedido:
         estado["pedidos"].setdefault(tipo, []).append(pedido)
@@ -129,12 +127,12 @@ def gerar_texto(pasta, tipo, pedido=""):
             raise RuntimeError("A IA não devolveu tags. Clique em ⟳ para tentar de novo.")
     estado["itens"][tipo] = texto
     salvar(pasta, estado)
-    gravar_texto(pasta, tipo, texto)
+    gravar_texto(pasta, tipo, texto, perfil)
     if tipo == "descricao" and estado.get("falas_finais") and not estado.get("capitulos"):
         estado["capitulos"] = publicacao.capitulos(cfg, estado["falas_finais"],
                                                    estado["duracao_final"])
         salvar(pasta, estado)
-        gravar_texto(pasta, tipo, texto)
+        gravar_texto(pasta, tipo, texto, perfil)
 
 
 def preparar_final(pasta, video):
@@ -219,17 +217,17 @@ def assunto(estado):
     return (f"TÍTULO: {titulo}\n" if titulo else "") + "VÍDEO:\n" + "\n".join(partes[::passo])[:4500]
 
 
-def gerar_thumbnail(pasta, momento=None):
+def gerar_thumbnail(pasta, momento=None, perfil=None):
     """Sem momento: fundo e frase novos. Com (vídeo, segundos): o dono escolheu o quadro e a
     frase atual é mantida. Cada geração tem número próprio, para nunca apagar o que foi
     editado no GIMP."""
     with tempfile.TemporaryDirectory() as temp:  # os quadros de trabalho somem no fim
-        _gerar_thumbnail(pasta, Path(temp), momento)
+        _gerar_thumbnail(pasta, Path(temp), momento, perfil)
 
 
-def _gerar_thumbnail(pasta, temp, momento):
+def _gerar_thumbnail(pasta, temp, momento, perfil):
     cfg, estado = esteira.carregar_config(), carregar(pasta)
-    estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
+    estilo, pasta_perfil = perfis.ler(perfil), perfis.pasta(perfil)
     item = estado["itens"].get("thumbnail") or {}
     frases = estado.get("frases_usadas", [])
     if momento:
@@ -261,7 +259,8 @@ def _gerar_thumbnail(pasta, temp, momento):
     quadro = temp / "escolhido.jpg"
     extrair(cfg, *escolhido["momento"], quadro)  # o escolhido, na resolução original
     try:
-        camadas.montar(cfg, estilo, plano, quadro, AQUI / "estilo", pasta, nome)
+        elementos = camadas.elementos_para(cfg, estilo, quadro, assunto(estado))
+        camadas.montar(cfg, estilo, plano, quadro, pasta_perfil, pasta, nome, elementos)
     except andamento.Cancelado:  # não deixa uma thumbnail pela metade
         (caminhos.thumbs(pasta) / f"{nome}.jpg").unlink(missing_ok=True)
         if not caminhos.antiga(pasta):

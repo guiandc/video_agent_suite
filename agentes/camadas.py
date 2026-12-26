@@ -50,39 +50,91 @@ def tamanho_png(arq):
     return struct.unpack(">II", arq.read_bytes()[16:24])
 
 
-def montar(cfg, estilo, plano, quadro, pasta_estilo, pasta, nome):
+def escolher_elementos(cfg, condicionais, quadro, assunto):
+    """A IA olha o fundo e diz em quais elementos a regra do dono se aplica."""
+    sistema = ("Você decide quais elementos entram numa thumbnail. Cada um tem a regra de uso "
+               "escrita pelo dono. Na dúvida, não use.\n"
+               + "\n".join(f"{n}: {e['nome']} - usar quando: {e['quando']}"
+                           for n, e in enumerate(condicionais))
+               + '\nResponda só com JSON: {"usar": [0]}')
+    conteudo = [{"type": "text", "text": assunto}, {"type": "image_url", "image_url": {
+        "url": "data:image/jpeg;base64," + base64.b64encode(quadro.read_bytes()).decode()}}]
+    usar = _json(perguntar_ia(cfg, sistema, conteudo)).get("usar")
+    if not isinstance(usar, list):
+        raise RuntimeError("O modelo não respondeu no formato esperado. Tente de novo.")
+    return [e for n, e in enumerate(condicionais) if n in usar]
+
+
+def elementos_para(cfg, perfil, quadro, assunto):
+    """Os de "sempre" entram direto; só os com regra passam pela IA."""
+    fixos = [e for e in perfil["elementos"] if e["quando"].strip().lower() == "sempre"]
+    outros = [e for e in perfil["elementos"] if e not in fixos]
+    if outros and cfg.get("usar_ia", True):
+        with tempfile.TemporaryDirectory() as temp:
+            mini = Path(temp) / "mini.jpg"
+            rodar([cfg["ffmpeg"], "-y", "-i", quadro, "-vf", "scale=768:-2", "-frames:v", "1", mini])
+            fixos = fixos + escolher_elementos(cfg, outros, mini, assunto)
+    return fixos
+
+
+def lugar(posicao, largura, altura, margem=45):
+    v, h = posicao.split("_")
+    x = {"esquerda": margem, "centro": (L - largura) // 2, "direita": L - largura - margem}[h]
+    y = {"cima": margem, "meio": (A - altura) // 2, "baixo": A - altura - margem}[v]
+    return x, y
+
+
+def montar(cfg, perfil, plano, quadro, pasta_perfil, pasta, nome, elementos):
     """Grava <nome>.jpg (como ficou), o <nome>.ora do GIMP e uma imagem por camada."""
     with tempfile.TemporaryDirectory() as temp:
-        _montar(cfg, estilo, plano, quadro, pasta_estilo, pasta, nome, Path(temp))
+        lista, junto = compor(cfg, perfil, plano, quadro, pasta_perfil, Path(temp), elementos)
+        rodar([cfg["ffmpeg"], "-y", "-i", junto, "-q:v", "2",
+               caminhos.thumbs(pasta, True) / f"{nome}.jpg"])
+        destino = caminhos.camadas(pasta, nome, True)
+        for _, arq, _, _ in lista:  # o resto da pasta temporária é descartado
+            shutil.copy(arq, destino / arq.name)
+        escrever_ora(caminhos.ora(pasta, nome), lista, junto, cfg)
 
 
-def _montar(cfg, estilo, plano, quadro, pasta_estilo, pasta, nome, trabalho):
+def compor(cfg, perfil, plano, quadro, pasta_perfil, trabalho, elementos):
+    """-> (camadas de baixo para cima, imagem final)"""
     ff = [cfg["ffmpeg"], "-y"]
     fundo = trabalho / "fundo.png"
     rodar(ff + ["-i", quadro, "-vf", f"scale={L}:{A}:force_original_aspect_ratio=increase,"
-                f"crop={L}:{A},eq=contrast={estilo['contraste']}:saturation={estilo['saturacao']}",
+                f"crop={L}:{A},eq=contrast={perfil['contraste']}:saturation={perfil['saturacao']}",
                 "-frames:v", "1", fundo])
-    lista = [("Fundo", fundo, 0, 0)]  # de baixo para cima
+    lista = [("Fundo", fundo, 0, 0)]
 
-    logo = pasta_estilo / "elementos" / "logo.png"
-    if logo.exists():
-        arq = trabalho / "logo.png"
-        rodar(ff + ["-i", logo, "-vf", "scale=240:240:force_original_aspect_ratio=decrease,"
-                    "format=rgba", "-frames:v", "1", arq])
-        lista.append(("Logo", arq, L - tamanho_png(arq)[0] - 45, 45))
+    def imagem(rotulo, origem, onde, caixa_altura):
+        arq = trabalho / origem.name
+        rodar(ff + ["-i", origem, "-vf", f"scale={int(onde['largura'])}:{int(caixa_altura)}:"
+                    "force_original_aspect_ratio=decrease,format=rgba", "-frames:v", "1", arq])
+        lista.append((rotulo, arq, *lugar(onde["posicao"], *tamanho_png(arq))))
+
+    for e in elementos:
+        origem = pasta_perfil / e["arquivo"]
+        if origem.is_file():
+            imagem(e["nome"], origem, e, A)
+    logo = pasta_perfil / "logo.png"
+    if logo.is_file():  # a logo cabe num quadrado
+        imagem("Logo", logo, perfil["logo"], perfil["logo"]["largura"])
 
     texto = str(plano.get("texto", "")).strip().upper()[:40]
-    fonte = Path(cfg.get("fonte_thumb", ""))
+    fonte = pasta_perfil / "fonte.ttf"
+    if not fonte.is_file():
+        fonte = Path(cfg.get("fonte_thumb", ""))
     if texto and fonte.is_file():
         # nomes relativos evitam ter de escapar caminhos do Windows no filtro
         shutil.copy(fonte, trabalho / "fonte.ttf")
         (trabalho / "texto.txt").write_text(texto, encoding="utf-8")
-        layout = estilo["layouts"].get(plano.get("layout")) or next(iter(estilo["layouts"].values()))
+        layouts = perfil["layouts"]
+        layout = layouts.get(perfil["posicao_texto"] or plano.get("layout")) \
+            or next(iter(layouts.values()))
         rodar(ff + ["-f", "lavfi", "-i", f"color=c=black@0.0:s={L}x{A},format=rgba", "-vf",
                     "drawtext=fontfile=fonte.ttf:textfile=texto.txt:expansion=none:"
-                    f"fontsize={min(195, int(2100 / len(texto)))}:fontcolor={estilo['cor_texto']}:"
-                    f"borderw={round(estilo['espessura_borda'] * 1.5)}:"
-                    f"bordercolor={estilo['cor_borda']}:x={layout['x']}:y={layout['y']}",
+                    f"fontsize={min(195, int(2100 / len(texto)))}:fontcolor={perfil['cor_texto']}:"
+                    f"borderw={round(perfil['espessura_borda'] * 1.5)}:"
+                    f"bordercolor={perfil['cor_borda']}:x={layout['x']}:y={layout['y']}",
                     "-frames:v", "1", "texto.png"], cwd=trabalho)
         lista.append((f"Texto - {texto}", trabalho / "texto.png", 0, 0))
 
@@ -96,11 +148,20 @@ def _montar(cfg, estilo, plano, quadro, pasta_estilo, pasta, nome, trabalho):
     if filtros:
         cmd += ["-filter_complex", ";".join(filtros), "-map", atual]
     rodar(cmd + ["-frames:v", "1", junto])
-    rodar(ff + ["-i", junto, "-q:v", "2", caminhos.thumbs(pasta, True) / f"{nome}.jpg"])
-    destino = caminhos.camadas(pasta, nome, True)
-    for _, arq, _, _ in lista:  # o resto da pasta temporária é descartado
-        shutil.copy(arq, destino / arq.name)
-    escrever_ora(caminhos.ora(pasta, nome), lista, junto, cfg)
+    return lista, junto
+
+
+def exemplo(cfg, perfil, pasta_perfil):
+    """Thumbnail de teste com fundo liso, todos os elementos e sem IA. -> bytes do JPG"""
+    with tempfile.TemporaryDirectory() as temp:
+        temp = Path(temp)
+        quadro = temp / "quadro.png"
+        rodar([cfg["ffmpeg"], "-y", "-f", "lavfi", "-i", f"color=c=0x5a6b85:s={L}x{A}",
+               "-frames:v", "1", quadro])
+        plano = {"texto": "TEXTO DE EXEMPLO", "layout": next(iter(perfil["layouts"]))}
+        _, junto = compor(cfg, perfil, plano, quadro, pasta_perfil, temp, perfil["elementos"])
+        rodar([cfg["ffmpeg"], "-y", "-i", junto, "-q:v", "3", temp / "previa.jpg"])
+        return (temp / "previa.jpg").read_bytes()
 
 
 def escrever_ora(destino, lista, junto, cfg):

@@ -1,18 +1,18 @@
 """Interface no navegador. Uso: python interface.py"""
-import json, os, re, subprocess, sys, threading, time, traceback, webbrowser
+import base64, json, os, re, subprocess, sys, threading, time, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
 from agentes import cortes, davinci, estudio, projeto, registro, tempo, versoes
-from agentes import andamento, caminhos, giro, legendas
+from agentes import andamento, caminhos, camadas, giro, legendas, perfis
 from agentes.comum import info_video, rodar
 
 AQUI = Path(__file__).resolve().parent
 PORTA = 8765
 trava = threading.Lock()
 situacao = {"ocupado": "", "erro": "", "pasta": None, "videos": [],
-            "raiz": None, "projeto": None, "etapa": "", "aviso": ""}
+            "raiz": None, "projeto": None, "etapa": "", "aviso": "", "perfil": None}
 
 
 def escolher_videos():
@@ -47,11 +47,13 @@ def anotar():
     """Grava o arquivo do projeto com o que está carregado."""
     situacao["projeto"] = projeto.gravar(situacao["raiz"], situacao["videos"],
                                          situacao["pasta"], situacao["projeto"])
+    projeto.anotar_perfil(situacao["projeto"], situacao["perfil"] or perfis.ultimo())
 
 
 def abrir_projeto(arquivo):
     raiz, videos, edicao = projeto.ler(arquivo)
-    situacao.update(raiz=raiz, videos=videos, pasta=edicao, projeto=Path(arquivo))
+    situacao.update(raiz=raiz, videos=videos, pasta=edicao, projeto=Path(arquivo),
+                    perfil=projeto.perfil(Path(arquivo)))
     faltam = [Path(v).name for v in videos if not Path(v).is_file()]
     if faltam:
         situacao["erro"] = "Não achei estes vídeos: " + ", ".join(faltam)
@@ -117,10 +119,10 @@ def executar(dados):
                         if not final:
                             raise RuntimeError("Não achei o vídeo final. Escolha-o de novo.")
                         momento = (str(final), max(0.0, float(momento)))
-                    estudio.gerar_thumbnail(situacao["pasta"], momento)
+                    estudio.gerar_thumbnail(situacao["pasta"], momento, situacao["perfil"])
                 else:
                     estudio.gerar_texto(situacao["pasta"], item,
-                                        "" if acao == "publicar" else pedido)
+                                        "" if acao == "publicar" else pedido, situacao["perfil"])
             except Exception as e:
                 traceback.print_exc()
                 falhas.append(f"{item}: {e}")
@@ -382,7 +384,8 @@ def itens_da_tela(estado):
     """A descrição aparece como vai para o YouTube, para o Copiar levar tudo."""
     itens = dict(estado.get("itens", {}))
     if itens.get("descricao"):
-        itens["descricao"] = estudio.descricao_completa(itens["descricao"], estado.get("capitulos"))
+        itens["descricao"] = estudio.descricao_completa(itens["descricao"], estado.get("capitulos"),
+                                                        situacao["perfil"])
     return itens
 
 
@@ -435,6 +438,41 @@ def girar(nome, desfazer):
                    info, desfeito=False)
 
 
+def mudar_perfil(ident):
+    """Na página inicial vale para o próximo projeto; dentro de um, para o projeto aberto."""
+    if not situacao["videos"]:
+        perfis.escolher(ident)
+        return
+    situacao["perfil"] = perfis.pasta(ident).name
+    if situacao["projeto"]:
+        anotar()
+    pasta = situacao["pasta"]
+    estado = estudio.carregar(pasta) if pasta else None
+    if estado and estado.get("itens", {}).get("descricao"):  # o texto fixo muda junto
+        estudio.gravar_texto(pasta, "descricao", estado["itens"]["descricao"], situacao["perfil"])
+
+
+def acao_perfil(dados):
+    """Tela de Configurações. -> perfil que a tela deve mostrar"""
+    op, ident = dados.get("op"), dados.get("id", "")
+    if op == "criar":
+        return perfis.criar(dados.get("nome", ""), ident if dados.get("copiar") else None)
+    if op == "excluir":
+        perfis.excluir(ident)
+        return perfis.PADRAO
+    if op == "salvar":
+        perfis.salvar(ident, dados.get("perfil", {}))
+    elif op == "enviar":
+        cfg = esteira.carregar_config()
+        perfis.enviar_arquivo(cfg, ident, dados.get("tipo"), dados.get("nome", ""),
+                              base64.b64decode(dados.get("dados", "")))
+    elif op == "remover":
+        perfis.remover_arquivo(ident, dados.get("arquivo"))
+    else:
+        raise RuntimeError("Ação desconhecida.")
+    return perfis.pasta(ident).name
+
+
 def video_final():
     estado = estudio.carregar(situacao["pasta"]) if situacao["pasta"] else None
     arq = Path(estado["final"]) if estado and estado.get("final") else None
@@ -453,6 +491,8 @@ def ver_estado():
             "incompleta": incompleta() and not ocupado,
             "thumb_data": data_thumb(pasta, estado), "legendas": ver_legendas(pasta), "arquivos": arquivos(),
             "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "versoes": ver_versoes(), "tempo": ver_tempo(pasta, estado),
+            "perfis": perfis.listar(),
+            "perfil": perfis.pasta(situacao["perfil"] if situacao["videos"] else perfis.ultimo()).name,
             "ocupado": ocupado, "andamento": agora, "aviso": aviso, "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
             "xml": str(caminhos.arq(pasta, "timeline.fcpxml")) if pasta else "",
             "pasta": str(pasta or ""), "itens": itens_da_tela(estado),
@@ -549,6 +589,18 @@ class Pagina(BaseHTTPRequestHandler):
             return self.responder({"texto": registro.ler()})
         if self.path == "/estado":
             return self.responder(ver_estado())
+        url = urlsplit(self.path)
+        if url.path in ("/perfil", "/perfil_previa"):
+            ident = parse_qs(url.query).get("id", [""])[0]
+            try:
+                if url.path == "/perfil":
+                    return self.responder(perfis.ler(ident))
+                jpg = camadas.exemplo(esteira.carregar_config(), perfis.ler(ident),
+                                      perfis.pasta(ident))
+                return self.responder(jpg, "image/jpeg")
+            except Exception as e:
+                traceback.print_exc()
+                return self.responder({"erro": str(e)}, codigo=500)
         if self.path.startswith("/imagem/") and situacao["pasta"]:
             arq = caminhos.thumbs(situacao["pasta"]) / Path(unquote(self.path.split("?")[0])).name
             if arq.suffix == ".jpg" and arq.exists():
@@ -581,20 +633,31 @@ class Pagina(BaseHTTPRequestHandler):
         # o cabeçalho X-Esteira impede que outros sites disparem ações
         if not self.local() or self.headers.get("X-Esteira") != "1":
             return self.responder({}, codigo=403)
-        dados = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        tamanho = int(self.headers.get("Content-Length", 0))
+        if tamanho > perfis.LIMITE_ARQUIVO * 2:
+            return self.responder({"erro": "Arquivo grande demais (máximo de 15 MB)."}, codigo=413)
+        dados = json.loads(self.rfile.read(tamanho) or b"{}")
         if self.path == "/cancelar":  # tem de passar mesmo com a tarefa ocupando a trava
             andamento.cancelar()
             return self.responder(ver_estado())
         if not trava.acquire(blocking=False):
             return self.responder({"erro": "Aguarde a tarefa atual terminar."}, codigo=409)
         situacao["erro"] = situacao["aviso"] = ""
+        if self.path == "/perfis":  # responde só o resultado, sem o estado inteiro
+            try:
+                return self.responder({"id": acao_perfil(dados)})
+            except Exception as e:
+                traceback.print_exc()
+                return self.responder({"erro": str(e)}, codigo=400)
+            finally:
+                trava.release()
         if self.path == "/videos":
             try:
                 videos = escolher_videos()
                 if videos:
                     pasta = estudio.ultimo_projeto(videos)  # valida a seleção
                     raiz = esteira.raiz(videos)
-                    situacao.update(raiz=raiz, videos=videos, pasta=pasta,
+                    situacao.update(raiz=raiz, videos=videos, pasta=pasta, perfil=perfis.ultimo(),
                                     projeto=projeto.achar(raiz, videos))
                     if situacao["projeto"]:
                         abrir_projeto(situacao["projeto"])
@@ -709,8 +772,15 @@ class Pagina(BaseHTTPRequestHandler):
                 situacao["erro"] = str(e)
             finally:
                 trava.release()
+        elif self.path == "/perfil":
+            try:
+                mudar_perfil(dados["id"])
+            except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
         elif self.path == "/fechar":
-            situacao.update(pasta=None, videos=[], raiz=None, projeto=None)
+            situacao.update(pasta=None, videos=[], raiz=None, projeto=None, perfil=None)
             trava.release()
         elif self.path in ("/cortes", "/revisado", "/davinci", "/gimp") and situacao["pasta"]:
             try:
@@ -742,6 +812,7 @@ class Pagina(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     registro.instalar()
+    perfis.garantir()  # uma vez só, antes de a tela pedir o estado em paralelo
     print(f"Video Agent Suite v{VERSAO}")
     servidor = ThreadingHTTPServer(("127.0.0.1", PORTA), Pagina)
     print(f"Interface em http://127.0.0.1:{PORTA} (feche esta janela para sair)")
