@@ -21,7 +21,8 @@ def escolher_quadro(cfg, estilo, quadros, assunto):
                "Depois escolha o quadro que, sozinho, mostra esse assunto: a pessoa, o objeto, o "
                "lugar ou a ação principal, bem visível, nítido e sem transição.\n"
                f"Layouts para o texto (não cubra rostos): {', '.join(estilo['layouts'])}\n"
-               f"Orientações do dono (use o que valer para o fundo): {estilo['orientacoes']}\n"
+               "Regras dos textos (use o que valer para o fundo): "
+               f"{' | '.join(e['regras'] for e in estilo['elementos'] if e['tipo'] == 'texto')}\n"
                'Responda só com JSON: {"quadro": 0, "motivo": "...", "layout": "..."}')
     conteudo = [{"type": "text", "text": assunto}]
     for n, q in enumerate(quadros):
@@ -30,11 +31,13 @@ def escolher_quadro(cfg, estilo, quadros, assunto):
     return _json(perguntar_ia(cfg, sistema, conteudo))
 
 
-def criar_frase(cfg, estilo, assunto, usadas):
+def criar_frase(cfg, regras, assunto, usadas):
     """Pede várias frases e fica com a primeira inédita: quem barra repetição é o código."""
     chave = lambda f: re.sub(r"\W+", "", f).upper()
     vistas = {chave(f) for f in usadas}
-    sistema = (f"Você escreve o texto de thumbnails. Orientações do dono (use o que valer para o texto):\n{estilo['orientacoes']}\n"
+    sistema = ("Você escreve um texto de thumbnail. Regra do dono para este texto (use o que valer para "
+               f"o que escrever):\n{regras or 'Frase curta e fiel ao vídeo.'}\n"
+               "Não invente números nem nomes que não estejam no material.\n"
                "Proponha 8 frases bem diferentes entre si, com outras palavras e outros ângulos.\n"
                'Responda só com JSON: {"frases": ["..."]}')
     texto = assunto
@@ -85,6 +88,17 @@ def lugar(posicao, largura, altura, margem=45):
     return x, y
 
 
+def lugar_texto(perfil, posicao, layout):
+    """Sem posição nas regras, vale o layout que a IA escolheu olhando o fundo."""
+    if not posicao:
+        onde = perfil["layouts"].get(layout) or next(iter(perfil["layouts"].values()))
+        return f"x={onde['x']}:y={onde['y']}"
+    v, h = posicao.split("_")
+    x = {"esquerda": "50", "centro": "(w-text_w)/2", "direita": "w-text_w-50"}[h]
+    y = {"cima": "60", "meio": "(h-text_h)/2", "baixo": "h-text_h-50"}[v]
+    return f"x={x}:y={y}"
+
+
 def montar(cfg, perfil, plano, quadro, pasta_perfil, pasta, nome, elementos):
     """Grava <nome>.jpg (como ficou), o <nome>.ora do GIMP e uma imagem por camada."""
     with tempfile.TemporaryDirectory() as temp:
@@ -106,8 +120,9 @@ def compor(cfg, perfil, plano, quadro, pasta_perfil, trabalho, elementos):
                 "-frames:v", "1", fundo])
     lista = [("Fundo", fundo, 0, 0)]
 
+    imagens = [e for e in elementos if e["tipo"] == "imagem"]
     # o que cobre a tela toda (moldura) fica por baixo dos outros
-    for e in sorted(elementos, key=lambda e: e["largura"] != "tela"):
+    for e in sorted(imagens, key=lambda e: e["largura"] != "tela"):
         origem = pasta_perfil / e["arquivo"]
         if not origem.is_file():
             continue
@@ -117,24 +132,21 @@ def compor(cfg, perfil, plano, quadro, pasta_perfil, trabalho, elementos):
         rodar(ff + ["-i", origem, "-vf", f"scale={escala},format=rgba", "-frames:v", "1", arq])
         lista.append((e["nome"], arq, *((0, 0) if cheio else lugar(e["posicao"], *tamanho_png(arq)))))
 
-    texto = str(plano.get("texto", "")).strip().upper()[:40]
-    fonte = pasta_perfil / "fonte.ttf"
-    if not fonte.is_file():
-        fonte = Path(cfg.get("fonte_thumb", ""))
-    if texto and fonte.is_file():
+    for n, e in enumerate(e for e in elementos if e["tipo"] == "texto"):
+        texto = str(plano.get("textos", {}).get(e["id"], "")).strip().upper()[:40]
+        fonte = pasta_perfil / e["arquivo"] if e["arquivo"] else Path(cfg.get("fonte_thumb", ""))
+        if not texto or not fonte.is_file():
+            continue
         # nomes relativos evitam ter de escapar caminhos do Windows no filtro
-        shutil.copy(fonte, trabalho / "fonte.ttf")
-        (trabalho / "texto.txt").write_text(texto, encoding="utf-8")
-        layouts = perfil["layouts"]
-        layout = layouts.get(perfil["posicao_texto"] or plano.get("layout")) \
-            or next(iter(layouts.values()))
+        shutil.copy(fonte, trabalho / f"fonte_{n}.ttf")
+        (trabalho / f"texto_{n}.txt").write_text(texto, encoding="utf-8")
         rodar(ff + ["-f", "lavfi", "-i", f"color=c=black@0.0:s={L}x{A},format=rgba", "-vf",
-                    "drawtext=fontfile=fonte.ttf:textfile=texto.txt:expansion=none:"
-                    f"fontsize={min(int(perfil['tamanho_texto']), int(2100 / len(texto)))}:fontcolor={perfil['cor_texto']}:"
-                    f"borderw={round(perfil['espessura_borda'] * 1.5)}:"
-                    f"bordercolor={perfil['cor_borda']}:x={layout['x']}:y={layout['y']}",
-                    "-frames:v", "1", "texto.png"], cwd=trabalho)
-        lista.append((f"Texto - {texto}", trabalho / "texto.png", 0, 0))
+                    f"drawtext=fontfile=fonte_{n}.ttf:textfile=texto_{n}.txt:expansion=none:"
+                    f"fontsize={min(int(e['tamanho']), int(2100 / len(texto)))}:fontcolor={e['cor']}:"
+                    f"borderw={round(e['espessura'] * 1.5)}:bordercolor={e['borda']}:"
+                    + lugar_texto(perfil, e["posicao"], plano.get("layout")),
+                    "-frames:v", "1", f"texto_{n}.png"], cwd=trabalho)
+        lista.append((f"Texto - {texto}", trabalho / f"texto_{n}.png", 0, 0))
 
     junto = trabalho / "junto.png"
     cmd, atual, filtros = ff[:], "[0:v]", []
@@ -156,7 +168,10 @@ def exemplo(cfg, perfil, pasta_perfil):
         quadro = temp / "quadro.png"
         rodar([cfg["ffmpeg"], "-y", "-f", "lavfi", "-i", f"color=c=0x5a6b85:s={L}x{A}",
                "-frames:v", "1", quadro])
-        plano = {"texto": "TEXTO DE EXEMPLO", "layout": next(iter(perfil["layouts"]))}
+        textos = [e for e in perfil["elementos"] if e["tipo"] == "texto"]
+        plano = {"textos": {e["id"]: e["fixo"] or ("TEXTO DE EXEMPLO" if not n else e["nome"])
+                            for n, e in enumerate(textos)},
+                 "layout": next(iter(perfil["layouts"]))}
         _, junto = compor(cfg, perfil, plano, quadro, pasta_perfil, temp, perfil["elementos"])
         rodar([cfg["ffmpeg"], "-y", "-i", junto, "-q:v", "3", temp / "previa.jpg"])
         return (temp / "previa.jpg").read_bytes()

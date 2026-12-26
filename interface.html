@@ -65,7 +65,9 @@ nav label{font-size:11px;color:#999;padding:4px 0 8px;display:flex;flex-directio
 #config{position:fixed;inset:0;z-index:10;background:#15171c;overflow:auto;padding:20px}
 #config fieldset{border:1px solid #2a2e37;border-radius:10px;margin:0 0 14px;padding:12px 16px}#config legend{font-weight:bold;padding:0 6px}
 #config .linha{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:8px 0}#config textarea{width:100%}
-#config input[type=number]{width:90px}#previa_perfil{margin-bottom:14px}#erro_config{color:#ff7b7b;white-space:pre-wrap}nav .versao{order:2;text-align:center}
+#config input[type=number]{width:90px}.elemento{display:flex;gap:14px;border:1px solid #2a2e37;border-radius:10px;padding:12px;margin:10px 0}
+.amostra{width:96px;height:96px;flex:none;display:flex;align-items:center;justify-content:center;background:#2a2f3a;border-radius:8px;font-size:30px}
+.amostra img{max-width:96px;max-height:96px}.dados{flex:1;min-width:0}.dados .linha{margin:0 0 8px}.arquivo{color:#999;font-size:12px;overflow-wrap:anywhere}.falha{color:#ff7b7b}#previa_perfil{margin-bottom:14px}#erro_config{color:#ff7b7b;white-space:pre-wrap}nav .versao{order:2;text-align:center}
 #rodape_inicio{position:fixed;left:0;right:0;bottom:10px}
 #versoes{margin:0 0 10px;padding:0;background:none;position:relative}#versoes summary{border:1px solid #333a48;border-radius:8px;padding:7px 10px;font-size:13px;font-weight:normal}
 #versoes div{position:absolute;z-index:5;left:0;width:230px;max-height:50vh;overflow:auto;background:#222734;border:1px solid #333a48;border-radius:8px;margin-top:4px;padding:4px}
@@ -134,16 +136,12 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  <h2>Perfil</h2>
  <fieldset><label>Nome <input type="text" id="c_nome" maxlength="40"></label></fieldset>
  <h2>Thumbnail</h2>
- <fieldset><legend>Orientações</legend><small>Escreva como quer a thumbnail: a frase e cada elemento (posição, tamanho e quando usar). Ex.: "Logo sempre em cima à direita, pequena. Moldura na tela toda."</small>
-  <textarea id="c_orientacoes" rows="7" maxlength="3000"></textarea></fieldset>
- <fieldset><legend>Elementos</legend><small>Logo, moldura, seta e outras imagens (PNG com fundo transparente). Cite nas orientações o nome de cada uma.</small>
-  <div id="c_elementos"></div><div class="linha">Adicionar <input type="file" id="f_elemento" accept="image/png,image/jpeg"></div></fieldset>
- <fieldset><legend>Fonte da frase</legend><div class="linha"><span id="estado_fonte"></span><input type="file" id="f_fonte" accept=".ttf,.otf"><button class="chip" id="tirar_fonte">Remover</button></div>
-  <div class="linha"><label>Tamanho máximo <input type="number" class="campo" id="c_tamanho_texto" min="40" max="300"></label><label>Cor <input type="color" id="c_cor_texto"></label><label>Cor da borda <input type="color" id="c_cor_borda"></label><label>Espessura <input type="number" class="campo" id="c_espessura_borda" min="0" max="30"></label></div></fieldset>
+ <small>Cada imagem ou texto da thumbnail é um elemento, com as próprias regras de aplicação.</small>
+ <div id="c_elementos"></div>
+ <div class="linha"><button class="chip" id="mais_imagem">+ Imagem</button><button class="chip" id="mais_texto">+ Texto</button></div>
  <h2>Descrição do vídeo</h2>
  <fieldset><label>Texto fixo, colocado no fim de toda descrição<textarea id="c_texto_fixo" rows="5"></textarea></label></fieldset>
  <div class="linha"><button id="salvar_perfil">Salvar</button><button class="chip" id="testar_perfil">Salvar e testar a thumbnail</button><span id="erro_config"></span></div>
- <div id="leitura"></div>
  <img id="previa_perfil" alt="Thumbnail de exemplo" hidden>
 </div></div>
 <div id="registro" hidden><div><button id="copiar_logs">Copiar</button> <button id="fechar_logs">Fechar</button></div><pre></pre></div>
@@ -394,30 +392,38 @@ function opcoes(s,lista,valor){const k=JSON.stringify(lista);
  if(document.activeElement!==s)s.value=valor}
 perfil_projeto.onchange=()=>{perfil_projeto.blur();enviar("/perfil",{id:perfil_projeto.value})};
 let perfil=null;
-const lugares=["cima","meio","baixo"].flatMap(v=>["esquerda","centro","direita"].map(h=>[v+"_"+h,(v+", "+h).replace("meio, centro","centro")]));
-const nomes_layout={texto_embaixo:"embaixo",texto_em_cima:"em cima",texto_a_esquerda:"à esquerda"};
-const simples=["nome","orientacoes","texto_fixo","cor_texto","cor_borda","espessura_borda","tamanho_texto"];
+const simples=["nome","texto_fixo"];
 const campo=k=>document.getElementById("c_"+k);
 function formulario(){const d={};
  for(const k of simples)d[k]=campo(k).value;
- d.elementos=[...c_elementos.children].map(l=>({arquivo:l.dataset.arquivo,nome:l.querySelector("input").value}));
+ d.elementos=[...c_elementos.children].map(l=>{const e={id:l.dataset.id};for(const c of l.querySelectorAll("[data-c]"))e[c.dataset.c]=c.value;return e});
  return d}
-function linhaElemento(e){const l=document.createElement("div"),n=document.createElement("input");
- l.className="linha";l.dataset.arquivo=e.arquivo;n.type="text";n.value=e.nome;n.maxLength=40;n.title="Nome";
- const x=botao("Remover",()=>mexer({op:"remover",arquivo:e.arquivo}));x.className="chip";l.append(n,x);return l}
-// o que a IA entendeu das orientações; é isso que o código aplica em toda thumbnail
-function mostrarLeitura(){leitura.replaceChildren();if(!perfil.elementos.length)return;
- if(!perfil.atualizado)return leitura.append(texto("p","Orientações ainda não lidas. Clique em Salvar com o LM Studio aberto."));
- const t=document.createElement("table");t.cellPadding=6;
- const linha=c=>{const r=t.insertRow();for(const v of c)r.insertCell().textContent=v};
- linha(["Elemento","Posição","Largura","Quando"]);
- for(const e of perfil.elementos){const cheio=e.largura==="tela";linha([e.nome,cheio?"tela toda":Object.fromEntries(lugares)[e.posicao],cheio?"tela toda":e.largura+" px",e.quando])}
- leitura.append(texto("b","O que foi entendido"),t,texto("small","Frase: "+(nomes_layout[perfil.posicao_texto]||"a IA escolhe o lugar")))}
+function cartaoElemento(e){const l=document.createElement("div"),amostra=document.createElement("div"),d=document.createElement("div"),fonte=e.tipo=="texto";
+ l.className="elemento";l.dataset.id=e.id;amostra.className="amostra";d.className="dados";
+ if(fonte)amostra.textContent="Aa";else{const i=new Image();i.src=`/perfil_elemento?id=${encodeURIComponent(perfil.id)}&el=${e.id}&t=${Date.now()}`;i.alt=e.nome;amostra.append(i)}
+ const entrada=(tag,chave,valor,tipo)=>{const c=document.createElement(tag);if(tipo)c.type=tipo;c.dataset.c=chave;c.value=valor;return c};
+ const linha=(...itens)=>{const x=document.createElement("div");x.className="linha";x.append(...itens);d.append(x)};
+ const rotulo=(t,c)=>{const x=texto("label",t+" ");x.append(c);return x};
+ const chip=(t,acao)=>{const b=botao(t,acao);b.className="chip";return b};
+ const nome=entrada("input","nome",e.nome,"text");nome.maxLength=40;
+ linha(rotulo("Nome",nome),texto("small",fonte?"Texto":"Imagem"));
+ const arq=texto("div",e.origem?"Arquivo: "+e.origem:fonte?(e.arquivo?"Fonte própria (caminho não guardado)":"Fonte padrão (config.json)"):"Caminho original não guardado. Use Trocar arquivo para registrar.");
+ arq.className="arquivo";d.append(arq);
+ const botoes=[chip(fonte?"Escolher fonte":"Trocar arquivo",()=>mexer({op:"arquivo",elemento:e.id,fonte}))];
+ if(fonte&&e.arquivo)botoes.push(chip("Usar fonte padrão",()=>mexer({op:"fonte_padrao",elemento:e.id})));
+ botoes.push(chip("Remover",()=>{if(confirm(`Remover o elemento "${e.nome}"?`))mexer({op:"remover",elemento:e.id})}));linha(...botoes);
+ if(fonte){const n=(chave,min,max)=>{const c=entrada("input",chave,e[chave],"number");c.className="campo";c.min=min;c.max=max;return c};
+  linha(rotulo("Cor",entrada("input","cor",e.cor,"color")),rotulo("Borda",entrada("input","borda",e.borda,"color")),rotulo("Espessura",n("espessura",0,30)),rotulo("Tamanho máximo",n("tamanho",40,300)))}
+ const regras=entrada("textarea","regras",e.regras);regras.rows=3;regras.maxLength=1000;
+ regras.placeholder=fonte?'Ex.: frase curta sobre o vídeo, embaixo, sempre. Entre aspas sai igual: "AO VIVO".':"Ex.: sempre, em cima à direita, pequena.";
+ d.append(rotulo("Regras de aplicação",regras));regras.style.display="block";
+ if(e.erro){const f=texto("div",e.erro);f.className="falha";d.append(f)}
+ l.append(amostra,d);return l}
+mais_imagem.onclick=()=>mexer({op:"arquivo"});mais_texto.onclick=()=>mexer({op:"texto"});
 async function carregarPerfil(id){perfil=await (await fetch("/perfil?id="+encodeURIComponent(id))).json();
  opcoes(perfil_config,estado.perfis.map(p=>[p.id,p.nome]),perfil.id);perfil_config.value=perfil.id;
  for(const k of simples)campo(k).value=perfil[k];
- estado_fonte.textContent=perfil.tem_fonte?"Fonte própria.":"Fonte padrão (config.json).";tirar_fonte.hidden=!perfil.tem_fonte;
- c_elementos.replaceChildren(...perfil.elementos.map(linhaElemento));excluir_perfil.disabled=perfil.id=="padrao";mostrarLeitura()}
+ c_elementos.replaceChildren(...perfil.elementos.map(cartaoElemento));excluir_perfil.disabled=perfil.id=="padrao"}
 async function postar(dados){erro_config.textContent="";
  try{const r=await fetch("/perfis",{method:"POST",headers:{"X-Esteira":"1"},body:JSON.stringify(dados)}),j=await r.json();
   if(!r.ok){erro_config.textContent=j.erro||"Falhou";return null}await atualizar();return j.id}
@@ -425,9 +431,6 @@ async function postar(dados){erro_config.textContent="";
 const salvar=()=>postar({op:"salvar",id:perfil.id,perfil:formulario()});
 // grava o que está no formulário antes, para o envio ou a remoção não perder o que foi digitado
 async function mexer(dados){if(!await salvar())return;const id=await postar({...dados,id:perfil.id});if(id)await carregarPerfil(id)}
-for(const [el,tipo] of [[f_fonte,"fonte"],[f_elemento,"elemento"]])el.onchange=()=>{const a=el.files[0];if(!a)return;
- const r=new FileReader();r.onload=async()=>{await mexer({op:"enviar",tipo,nome:a.name,dados:r.result.split(",")[1]||""});el.value=""};r.readAsDataURL(a)};
-tirar_fonte.onclick=()=>mexer({op:"remover",arquivo:"fonte.ttf"});
 abrir_config.onclick=async()=>{erro_config.textContent="";previa_perfil.hidden=true;await carregarPerfil(estado.perfil);config.hidden=false};
 fechar_config.onclick=()=>config.hidden=true;
 perfil_config.onchange=()=>{previa_perfil.hidden=true;erro_config.textContent="";carregarPerfil(perfil_config.value)};
@@ -437,7 +440,7 @@ excluir_perfil.onclick=async()=>{if(!confirm(`Excluir o perfil "${perfil.nome}"?
  const id=await postar({op:"excluir",id:perfil.id});if(id){previa_perfil.hidden=true;await carregarPerfil(id)}};
 // grava e pede a leitura das orientações; se a IA falhar, mostra o motivo e o ⟳
 async function salvarELer(){const id=await salvar();if(!id)return null;
- erro_config.textContent="Lendo as orientações...";salvar_perfil.disabled=testar_perfil.disabled=true;
+ erro_config.textContent="Lendo as regras...";salvar_perfil.disabled=testar_perfil.disabled=true;
  const lido=await postar({op:"interpretar",id});salvar_perfil.disabled=testar_perfil.disabled=false;
  const motivo=erro_config.textContent;await carregarPerfil(id);
  if(!lido){erro_config.textContent=motivo+" ";const b=botao("⟳",salvarELer);b.className="chip";erro_config.append(b);return null}

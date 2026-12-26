@@ -58,8 +58,8 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
   do canal ou pessoais do dono.
 
 ## Estado atual (26/12/2026)
-- v1.15.0 (ícones, Configurações por seção, correção da posição na thumbnail), testada só com IA
-  simulada; falta o dono ver se o Qwen entende as orientações e gera a thumbnail.
+- v1.16.0 (regras por elemento, vários textos e fontes), testada só com IA simulada; falta o dono
+  testar no Windows (janela de escolher arquivo) e ver se o Qwen entende as regras.
 - O dono confirmou: giro no arquivo, Cancelar, Copiar e decisões nos cortes ao montar de novo.
   Falta confirmar: tags. Perfis: em ajuste conforme o uso dele.
 - Pendente, se o dono quiser: tempo personalizado em vídeos curtos (aceitar mm:ss).
@@ -79,5 +79,5 @@ versões está no `CHANGELOG.md`.
   tempo escolhido); devolvido não precisa ser revisado. Corte nem devolvido nem revisado: a IA decide.
 - 26/12/2026: identidade do canal fica no perfil (`perfis/<id>/perfil.json`), e o `.v-project` guarda o id.
   Opção nova de estilo entra no perfil, não em `estilo/` (que só alimenta o Padrão e o `editar.bat`).
-- 26/12/2026: elementos da thumbnail (inclusive a logo) são descritos em `orientacoes`; a IA lê só quando
-  o texto ou a lista mudam (`perfis.interpretar`) e o código aplica os valores guardados.
+- 26/12/2026: cada elemento da thumbnail (imagem ou texto) tem `regras` próprias; a IA lê um por vez, só quando
+  as regras mudam (`perfis.interpretar`), e o código aplica os valores guardados.

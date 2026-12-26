@@ -1,5 +1,5 @@
 """Interface no navegador. Uso: python interface.py"""
-import base64, json, os, re, subprocess, sys, threading, time, traceback, webbrowser
+import json, os, re, subprocess, sys, threading, time, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -41,6 +41,16 @@ def escolher_projeto():
               "a=f.askopenfilename(title='Abrir projeto',filetypes=[('Projeto','*.v-project')]);"
               "sys.stdout.buffer.write(str(a or '').encode('utf-8'))")
     return subprocess.run([sys.executable, "-c", codigo], capture_output=True).stdout.decode("utf-8")
+
+
+def escolher_arquivo_do_perfil(fonte):
+    tipos = "[('Fontes','*.ttf *.otf')]" if fonte else "[('Imagens','*.png *.jpg *.jpeg')]"
+    codigo = ("import sys,tkinter as tk;from tkinter import filedialog as f;r=tk.Tk();"
+              "r.withdraw();r.attributes('-topmost',True);"
+              f"a=f.askopenfilename(title='Escolha o arquivo',filetypes={tipos});"
+              "sys.stdout.buffer.write(str(a or '').encode('utf-8'))")
+    saida = subprocess.run([sys.executable, "-c", codigo], capture_output=True).stdout.decode("utf-8")
+    return str(Path(saida.strip())) if saida.strip() else ""
 
 
 def anotar():
@@ -464,12 +474,15 @@ def acao_perfil(dados):
         perfis.salvar(ident, dados.get("perfil", {}))
     elif op == "interpretar":
         perfis.interpretar(esteira.carregar_config(), ident)
-    elif op == "enviar":
-        cfg = esteira.carregar_config()
-        perfis.enviar_arquivo(cfg, ident, dados.get("tipo"), dados.get("nome", ""),
-                              base64.b64decode(dados.get("dados", "")))
+    elif op == "arquivo":  # imagem nova (sem elemento) ou troca do arquivo de um
+        if caminho := escolher_arquivo_do_perfil(dados.get("fonte")):
+            perfis.usar_arquivo(esteira.carregar_config(), ident, dados.get("elemento"), caminho)
+    elif op == "texto":
+        perfis.novo_texto(ident)
+    elif op == "fonte_padrao":
+        perfis.fonte_padrao(ident, dados.get("elemento"))
     elif op == "remover":
-        perfis.remover_arquivo(ident, dados.get("arquivo"))
+        perfis.remover(ident, dados.get("elemento"))
     else:
         raise RuntimeError("Ação desconhecida.")
     return perfis.pasta(ident).name
@@ -592,6 +605,13 @@ class Pagina(BaseHTTPRequestHandler):
         if self.path == "/estado":
             return self.responder(ver_estado())
         url = urlsplit(self.path)
+        if url.path == "/perfil_elemento":
+            q = parse_qs(url.query)
+            try:
+                arq = perfis.imagem_de(q.get("id", [""])[0], q.get("el", [""])[0])
+                return self.responder(arq.read_bytes(), "image/png")
+            except Exception:
+                return self.responder({}, codigo=404)
         if url.path in ("/perfil", "/perfil_previa"):
             ident = parse_qs(url.query).get("id", [""])[0]
             try:
@@ -636,8 +656,8 @@ class Pagina(BaseHTTPRequestHandler):
         if not self.local() or self.headers.get("X-Esteira") != "1":
             return self.responder({}, codigo=403)
         tamanho = int(self.headers.get("Content-Length", 0))
-        if tamanho > perfis.LIMITE_ARQUIVO * 2:
-            return self.responder({"erro": "Arquivo grande demais (máximo de 15 MB)."}, codigo=413)
+        if tamanho > 1024 * 1024:
+            return self.responder({"erro": "Pedido grande demais."}, codigo=413)
         dados = json.loads(self.rfile.read(tamanho) or b"{}")
         if self.path == "/cancelar":  # tem de passar mesmo com a tarefa ocupando a trava
             andamento.cancelar()

@@ -14,6 +14,7 @@ CORES = {"white": "#ffffff", "black": "#000000", "yellow": "#ffff00", "red": "#f
 LIMITE_ARQUIVO = 15 * 1024 * 1024
 TAMANHOS = {"pequeno": 200, "medio": 384, "grande": 640}
 TAMANHO_TEXTO = 195
+FORMATO = 2  # cada elemento (imagem ou texto) com as próprias regras
 FRASE = {"embaixo": "texto_embaixo", "em_cima": "texto_em_cima", "esquerda": "texto_a_esquerda"}
 
 
@@ -80,53 +81,80 @@ def pasta(ident):
     return PASTA / PADRAO
 
 
-def _descrever(nome, e):
-    v, h = e["posicao"].split("_")
-    quando = e["quando"] if e["quando"] == "sempre" else f"quando: {e['quando']}"
-    return f"{nome}: {v}, {h}, {e['largura']} px de largura, {quando}."
+def _descrever(e):
+    """Valores já definidos viram o texto inicial das regras do elemento."""
+    cheio = e.get("largura") == "tela"
+    onde = "tela toda" if cheio else f"{e['posicao'].replace('_', ' ')}, {e['largura']} px"
+    return f"{e.get('quando', 'sempre')}, {onde}" if e.get("quando", "sempre") == "sempre" \
+        else f"Quando: {e['quando']}. {onde}"
+
+
+def _assinatura(e):
+    """Muda quando as regras mudam, e só aquele elemento é lido de novo."""
+    return hashlib.sha1(e["regras"].encode()).hexdigest()
+
+
+def _texto(ident, nome, **valores):
+    return {"id": ident, "tipo": "texto", "nome": nome, "arquivo": "", "origem": "", "regras": "",
+            "posicao": "", "quando": "sempre", "fixo": "", "cor": "#ffff00", "borda": "#000000",
+            "espessura": 10, "tamanho": TAMANHO_TEXTO, **valores}
 
 
 def _carregar(p):
-    """Lê o perfil. Os da v1.13 passam a ter a logo como elemento e um texto de orientações."""
+    """Lê o perfil. Os das versões anteriores passam a ter as regras em cada elemento."""
     perfil = json.loads((p / "perfil.json").read_text(encoding="utf-8"))
-    if "orientacoes" in perfil:
+    if perfil.get("formato") == FORMATO:
         return perfil
+    elementos = perfil.get("elementos", [])
     logo = perfil.pop("logo", None)
     if logo and (p / "logo.png").is_file():
         arq = _livre(p)
         shutil.copy(p / "logo.png", p / arq)
-        perfil["elementos"].append({"arquivo": arq, "nome": "Logo", "quando": "sempre", **logo})
-    linhas = [perfil.pop("regras", "")]
-    linhas += [_descrever(e["nome"], e) for e in perfil["elementos"]]
-    frase = {v: k for k, v in FRASE.items()}.get(perfil.get("posicao_texto"))
-    if frase:
-        linhas.append(f"Frase: {frase.replace('_', ' ')}.")
-    perfil["orientacoes"] = "\n".join(x for x in linhas if x)
-    perfil["tamanho_texto"] = TAMANHO_TEXTO
-    perfil["lido"] = _assinatura(perfil)  # os valores já são os que o dono tinha
+        elementos.append({"arquivo": arq, "nome": "Logo", "quando": "sempre", **logo})
+    gerais = perfil.pop("orientacoes", None)
+    regras = perfil.pop("regras", "")
+    lido = perfil.pop("lido", None)
+    pendente = False  # orientações escritas que a IA nunca chegou a aplicar
+    if gerais is not None:
+        base = [gerais, [[e["arquivo"], e["nome"]] for e in elementos]]
+        pendente = lido != hashlib.sha1(json.dumps(base).encode()).hexdigest()
+        perfil["orientacoes_antigas"] = gerais  # nada do que o dono escreveu se perde
+    linhas = (gerais or "").splitlines()
+    cita = lambda linha, e: e["nome"].lower() in linha.lower()
+    for e in elementos:
+        suas = " ".join(x for x in linhas if cita(x, e)).strip()
+        e.update(id=Path(e["arquivo"]).stem, tipo="imagem", origem="")
+        e["regras"] = suas if pendente and suas else _descrever(e)
+        e["lido"] = "" if pendente and suas else _assinatura(e)
+    if gerais is not None:
+        regras = "\n".join(x for x in linhas if not any(cita(x, e) for e in elementos)).strip()
+    frase = {"texto_embaixo": "baixo_centro", "texto_em_cima": "cima_esquerda",
+             "texto_a_esquerda": "meio_esquerda"}.get(perfil.pop("posicao_texto", ""), "")
+    texto = _texto("txt_1", "Frase", regras=regras, posicao=frase,
+                   cor=perfil.pop("cor_texto", "#ffff00"), borda=perfil.pop("cor_borda", "#000000"),
+                   espessura=perfil.pop("espessura_borda", 10),
+                   tamanho=perfil.pop("tamanho_texto", TAMANHO_TEXTO))
+    texto["lido"] = "" if pendente and regras else _assinatura(texto)
+    if (p / "fonte.ttf").is_file():
+        shutil.copy(p / "fonte.ttf", p / "fonte_txt_1.ttf")
+        texto["arquivo"] = "fonte_txt_1.ttf"
+    perfil.update(elementos=[texto] + elementos, formato=FORMATO)
     escrever(p / "perfil.json", perfil)
     (p / "logo.png").unlink(missing_ok=True)
+    (p / "fonte.ttf").unlink(missing_ok=True)
     return perfil
 
 
-def _livre(p):
+def _livre(p, modelo="el_{}.png"):
     n = 1
-    while (p / f"el_{n}.png").exists():
+    while (p / modelo.format(n)).exists():
         n += 1
-    return f"el_{n}.png"
-
-
-def _assinatura(perfil):
-    """Muda quando o texto ou a lista de elementos muda, e a leitura precisa ser refeita."""
-    base = [perfil["orientacoes"], [[e["arquivo"], e["nome"]] for e in perfil["elementos"]]]
-    return hashlib.sha1(json.dumps(base).encode()).hexdigest()
+    return modelo.format(n)
 
 
 def ler(ident):
     p = pasta(ident)
-    perfil = _carregar(p)
-    return {**perfil, "id": p.name, "tem_fonte": (p / "fonte.ttf").is_file(),
-            "atualizado": perfil.get("lido") == _assinatura(perfil)}
+    return {**_carregar(p), "id": p.name}
 
 
 PALAVRAS = {**dict.fromkeys(("cima", "topo", "superior", "alto", "acima"), "cima"),
@@ -162,6 +190,7 @@ def _largura(valor):
     t = str(valor or "medio").strip().lower().replace("é", "e").replace(",", ".")
     if t in SEM_VALOR:
         t = "medio"
+    t = re.sub(r"\s*pixels?$", "px", t)
     if t.startswith("tela"):
         return "tela"
     if t in TAMANHOS:
@@ -173,39 +202,60 @@ def _largura(valor):
     return int(min(1920, max(40, n)))
 
 
+def _ler_elemento(cfg, e):
+    texto = e["tipo"] == "texto"
+    sistema = (
+        "Você lê a regra que o dono de um canal escreveu para um elemento de thumbnail "
+        f"({'um texto' if texto else 'uma imagem'} chamado {e['nome']}). Diga só o que a regra "
+        "pede, sem inventar.\n"
+        f"posicao: {', '.join(POSICOES)} ou vazio.\n"
+        'quando: "sempre" (também se a regra não disser) ou a situação em que entra.\n'
+        + ("fixo: se a regra manda escrever exatamente um texto entre aspas, esse texto; "
+           'senão vazio.\nResponda só com JSON: {"posicao": "", "quando": "sempre", "fixo": ""}'
+           if texto else
+           "tamanho: pequeno, medio, grande, tela (cobre tudo, como moldura), o número em pixels, "
+           "a porcentagem da largura (ex.: 20%) ou vazio.\n"
+           'Responda só com JSON: {"posicao": "", "tamanho": "", "quando": "sempre"}'))
+    resposta = perguntar_ia(cfg, sistema, e["regras"])
+    try:
+        novo = json.loads(re.search(r"\{.*\}", resposta, re.S).group(0))
+        posicao, quando = novo.get("posicao"), novo.get("quando")
+    except (AttributeError, json.JSONDecodeError):
+        raise RuntimeError("A IA não entendeu as regras. Tente de novo.") from None
+    valores = {"posicao": _posicao_lida(posicao) or e["posicao"],
+               "quando": str(quando or "sempre")[:200]}
+    if texto:
+        fixo = str(novo.get("fixo") or "").strip()
+        aspas = re.findall(r'["“](.+?)["”]', e["regras"])
+        valores["fixo"] = fixo if fixo.lower() in [a.strip().lower() for a in aspas] else ""
+    else:
+        valores["largura"] = _largura(novo.get("tamanho"))
+    return valores
+
+
 def interpretar(cfg, ident):
-    """A IA lê as orientações uma vez; depois o código aplica sempre os mesmos valores."""
+    """A IA lê as regras de cada elemento uma vez; depois o código aplica os mesmos valores.
+    O erro fica anotado no elemento, para a tela mostrar no lugar certo."""
     p = pasta(ident)
     perfil = _carregar(p)
-    if perfil.get("lido") == _assinatura(perfil) or not cfg.get("usar_ia", True):
+    if not cfg.get("usar_ia", True):
         return
-    elementos, frase = perfil["elementos"], ""
-    sistema = (
-        "Você lê as orientações do dono de um canal para montar thumbnails. Para cada elemento, "
-        "diga o que o texto pede, sem inventar.\n"
-        + "\n".join(f"{n}: {e['nome']}" for n, e in enumerate(elementos))
-        + f"\nposicao: {', '.join(POSICOES)} ou vazio.\n"
-        "tamanho: pequeno, medio, grande, tela (cobre tudo, como moldura), o número em pixels, a "
-        "porcentagem da largura (ex.: 20%) ou vazio.\n"
-        'quando: "sempre" (também se o texto não disser) ou a situação em que entra.\n'
-        f"frase_posicao (onde vai o texto): {', '.join(FRASE)} ou vazio.\n"
-        'Responda só com JSON: {"elementos": [{"n": 0, "posicao": "", "tamanho": "", '
-        '"quando": "sempre"}], "frase_posicao": ""}')
-    resposta = perguntar_ia(cfg, sistema, perfil["orientacoes"] or "(sem orientações)")
-    try:
-        dados = json.loads(re.search(r"\{.*\}", resposta, re.S).group(0))
-        lidos = {i["n"]: i for i in dados["elementos"]}
-        novos = [lidos[n] for n in range(len(elementos))]
-        frase = str(dados.get("frase_posicao") or "")
-    except (AttributeError, KeyError, TypeError, json.JSONDecodeError):
-        raise RuntimeError("A IA não entendeu todos os elementos. Tente de novo.") from None
-    for e, novo in zip(elementos, novos):
-        posicao = _posicao_lida(novo.get("posicao"))
-        e.update(posicao=posicao or e["posicao"], largura=_largura(novo.get("tamanho")),
-                 quando=str(novo.get("quando") or "sempre")[:200])
-    perfil["posicao_texto"] = FRASE.get(frase, "")
-    perfil["lido"] = _assinatura(perfil)
-    escrever(p / "perfil.json", perfil)
+    falhas = []
+    for e in perfil["elementos"]:
+        if e.get("lido") == _assinatura(e):
+            continue
+        try:
+            if e["regras"]:
+                e.update(_ler_elemento(cfg, e))
+            else:
+                e.update(quando="sempre", **({"fixo": ""} if e["tipo"] == "texto" else {}))
+            e.update(lido=_assinatura(e), erro="")
+        except RuntimeError as erro:
+            e["erro"] = str(erro)
+            falhas.append(f"{e['nome']}: {erro}")
+        escrever(p / "perfil.json", perfil)
+    if falhas:
+        raise RuntimeError("\n".join(falhas))
 
 
 def listar():
@@ -265,15 +315,17 @@ def salvar(ident, dados):
     p = pasta(ident)
     perfil = _carregar(p)
     perfil["nome"] = _nome(dados.get("nome", perfil["nome"]), p.name)
-    for campo, limite in (("orientacoes", 3000), ("texto_fixo", 3000)):
-        perfil[campo] = str(dados.get(campo, perfil[campo]))[:limite].strip()
-    for campo in ("cor_texto", "cor_borda"):
-        perfil[campo] = _cor(dados.get(campo), perfil[campo])
-    for campo, minimo, maximo in (("espessura_borda", 0, 30), ("tamanho_texto", 40, 300)):
-        perfil[campo] = _numero(dados.get(campo), minimo, maximo, perfil[campo])
-    nomes = {e.get("arquivo"): e.get("nome") for e in dados.get("elementos", [])}
+    perfil["texto_fixo"] = str(dados.get("texto_fixo", perfil["texto_fixo"]))[:3000].strip()
+    novos = {e.get("id"): e for e in dados.get("elementos", [])}
     for e in perfil["elementos"]:
-        e["nome"] = " ".join(str(nomes.get(e["arquivo"]) or e["nome"]).split())[:40] or e["nome"]
+        novo = novos.get(e["id"], {})
+        e["nome"] = " ".join(str(novo.get("nome") or e["nome"]).split())[:40] or e["nome"]
+        e["regras"] = str(novo.get("regras", e["regras"]))[:1000].strip()
+        if e["tipo"] == "texto":
+            for campo in ("cor", "borda"):
+                e[campo] = _cor(novo.get(campo), e[campo])
+            for campo, minimo, maximo in (("espessura", 0, 30), ("tamanho", 40, 300)):
+                e[campo] = _numero(novo.get(campo), minimo, maximo, e[campo])
     escrever(p / "perfil.json", perfil)
 
 
@@ -292,36 +344,81 @@ def _imagem(cfg, dados, destino):
         parcial.unlink(missing_ok=True)
 
 
-def enviar_arquivo(cfg, ident, tipo, nome, dados):
-    """tipo: fonte ou elemento."""
-    if len(dados) > LIMITE_ARQUIVO:
-        raise RuntimeError("Arquivo grande demais (máximo de 15 MB).")
-    p = pasta(ident)
-    if tipo == "fonte":
-        if dados[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
-            raise RuntimeError("Use um arquivo de fonte TTF ou OTF.")
-        (p / "fonte.ttf").write_bytes(dados)
-    elif tipo == "elemento":
-        perfil = _carregar(p)
-        arq = _livre(p)
-        _imagem(cfg, dados, p / arq)
-        nome = " ".join(Path(nome).stem.split())[:40] or "Elemento"
-        perfil["elementos"].append({"arquivo": arq, "nome": nome, "posicao": "meio_direita",
-                                    "largura": TAMANHOS["medio"], "quando": "sempre"})
-        escrever(p / "perfil.json", perfil)
-    else:
-        raise RuntimeError("Tipo de arquivo desconhecido.")
+def _elemento(perfil, ident):
+    for e in perfil["elementos"]:
+        if e["id"] == ident:
+            return e
+    raise RuntimeError("Elemento desconhecido.")
 
 
-def remover_arquivo(ident, arquivo):
+def novo_texto(ident):
     p = pasta(ident)
     perfil = _carregar(p)
-    validos = {"fonte.ttf"} | {e["arquivo"] for e in perfil["elementos"]}
-    if arquivo not in validos:
-        raise RuntimeError("Arquivo desconhecido.")
-    perfil["elementos"] = [e for e in perfil["elementos"] if e["arquivo"] != arquivo]
+    ids, n = {e["id"] for e in perfil["elementos"]}, 1
+    while f"txt_{n}" in ids:
+        n += 1
+    e = _texto(f"txt_{n}", f"Texto {n}", posicao="cima_centro")
+    e["lido"] = _assinatura(e)
+    perfil["elementos"].append(e)
     escrever(p / "perfil.json", perfil)
-    (p / arquivo).unlink(missing_ok=True)
+
+
+def usar_arquivo(cfg, ident, elemento, caminho):
+    """Copia o arquivo para o perfil. Sem elemento, cria uma imagem nova.
+    O caminho original é guardado só para o dono saber qual arquivo é."""
+    p = pasta(ident)
+    perfil = _carregar(p)
+    origem = Path(caminho)
+    if not origem.is_file():
+        raise RuntimeError("Não achei esse arquivo.")
+    if origem.stat().st_size > LIMITE_ARQUIVO:
+        raise RuntimeError("Arquivo grande demais (máximo de 15 MB).")
+    dados = origem.read_bytes()
+    e = _elemento(perfil, elemento) if elemento else None
+    if e and e["tipo"] == "texto":
+        if dados[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
+            raise RuntimeError("Use um arquivo de fonte TTF ou OTF.")
+        e["arquivo"] = f"fonte_{e['id']}.ttf"
+        (p / e["arquivo"]).write_bytes(dados)
+    else:
+        arq = e["arquivo"] if e else _livre(p)
+        _imagem(cfg, dados, p / arq)
+        if not e:
+            e = {"id": Path(arq).stem, "tipo": "imagem", "arquivo": arq, "regras": "",
+                 "nome": " ".join(origem.stem.split())[:40] or "Imagem",
+                 "posicao": "meio_direita", "largura": TAMANHOS["medio"], "quando": "sempre"}
+            e["lido"] = _assinatura(e)
+            perfil["elementos"].append(e)
+    e["origem"] = str(origem)
+    escrever(p / "perfil.json", perfil)
+
+
+def fonte_padrao(ident, elemento):
+    p = pasta(ident)
+    perfil = _carregar(p)
+    e = _elemento(perfil, elemento)
+    if e["tipo"] == "texto" and e["arquivo"]:
+        (p / e["arquivo"]).unlink(missing_ok=True)
+        e.update(arquivo="", origem="")
+        escrever(p / "perfil.json", perfil)
+
+
+def remover(ident, elemento):
+    p = pasta(ident)
+    perfil = _carregar(p)
+    e = _elemento(perfil, elemento)
+    perfil["elementos"].remove(e)
+    escrever(p / "perfil.json", perfil)
+    if e["arquivo"]:
+        (p / e["arquivo"]).unlink(missing_ok=True)
+
+
+def imagem_de(ident, elemento):
+    p = pasta(ident)
+    e = _elemento(_carregar(p), elemento)
+    if e["tipo"] != "imagem":
+        raise RuntimeError("Esse elemento não é uma imagem.")
+    return p / e["arquivo"]
 
 
 def ultimo():

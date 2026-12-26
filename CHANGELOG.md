@@ -2,6 +2,13 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.16.0 (26/12/2026)
+- Cada elemento da thumbnail tem a própria caixa "Regras de aplicação", no lugar do texto único de orientações.
+- Textos viraram elementos: dá para ter vários, cada um com fonte, cores, tamanho e regras. Entre aspas sai exatamente igual.
+- Cada elemento mostra a miniatura e o caminho original do arquivo, escolhido pela janela do Windows.
+- A tabela "O que foi entendido" saiu; o erro de leitura aparece no próprio elemento.
+- Perfis anteriores são convertidos sozinhos.
+
 ## 1.15.0 (26/12/2026)
 - Copiar virou um ícone no canto da própria caixa de texto.
 - Página inicial: sem o seletor de perfil; Configurações virou um botão de engrenagem. O perfil é escolhido dentro do projeto, e o próximo projeto começa com o último escolhido.

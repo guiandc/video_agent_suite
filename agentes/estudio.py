@@ -231,15 +231,18 @@ def _gerar_thumbnail(pasta, temp, momento, perfil):
     estilo, pasta_perfil = perfis.ler(perfil), perfis.pasta(perfil)
     item = estado["itens"].get("thumbnail") or {}
     frases = estado.get("frases_usadas", [])
+    primeiro = next((e["id"] for e in estilo["elementos"] if e["tipo"] == "texto"), None)
+    # thumbnails antigas guardavam uma frase só
+    atuais = item.get("textos") or ({primeiro: item["texto"]} if item.get("texto") else {})
+    frases = list(dict.fromkeys(frases + list(atuais.values())))
     if momento:
         usados = estado.get("fundos_usados", [])
         amostra = temp / "amostra.jpg"
         if not extrair(cfg, *momento, amostra, ("-vf", "scale=768:-2")):
             raise RuntimeError("Não consegui extrair esse quadro. Escolha um pouco antes.")
         escolhido = {"momento": list(momento), "mini": medir(cfg, amostra)[2]}
-        plano = {"texto": item.get("texto"), "layout": item.get("layout")}
-        if not plano["texto"]:
-            plano["texto"] = camadas.criar_frase(cfg, estilo, assunto(estado), frases)
+        plano = {"layout": item.get("layout")}
+        sobre = assunto(estado)
     else:
         opcoes, usados = quadros_para_escolher(cfg, estado, temp)
         if not opcoes:
@@ -249,9 +252,6 @@ def _gerar_thumbnail(pasta, temp, momento, perfil):
         q = plano.get("quadro")
         escolhido = opcoes[q if isinstance(q, int) and 0 <= q < len(opcoes) else 0]
         print(f"Fundo escolhido em {escolhido['momento'][1]} s: {plano.get('motivo', '')}")
-        if item.get("texto") and item["texto"] not in frases:
-            frases = frases + [item["texto"]]
-        plano["texto"] = camadas.criar_frase(cfg, estilo, sobre, frases)
 
     numero = item.get("numero", 0) + 1
     while (caminhos.thumbs(pasta) / f"thumbnail_{numero}.jpg").exists():
@@ -260,7 +260,13 @@ def _gerar_thumbnail(pasta, temp, momento, perfil):
     quadro = temp / "escolhido.jpg"
     extrair(cfg, *escolhido["momento"], quadro)  # o escolhido, na resolução original
     try:
-        elementos = camadas.elementos_para(cfg, estilo, quadro, assunto(estado))
+        elementos = camadas.elementos_para(cfg, estilo, quadro, sobre)
+        textos = {}
+        for e in (e for e in elementos if e["tipo"] == "texto"):
+            # quadro escolhido pelo dono mantém os textos; o ⟳ gera outros
+            textos[e["id"]] = e["fixo"] or (momento and atuais.get(e["id"])) \
+                or camadas.criar_frase(cfg, e["regras"], sobre, frases + list(textos.values()))
+        plano["textos"] = textos
         camadas.montar(cfg, estilo, plano, quadro, pasta_perfil, pasta, nome, elementos)
     except andamento.Cancelado:  # não deixa uma thumbnail pela metade
         (caminhos.thumbs(pasta) / f"{nome}.jpg").unlink(missing_ok=True)
@@ -269,9 +275,9 @@ def _gerar_thumbnail(pasta, temp, momento, perfil):
         raise
     estado["fundos_usados"] = usados + [escolhido["momento"]]
     estado["fundos_vistos"] = (estado.get("fundos_vistos", []) + [escolhido["mini"]])[-40:]
-    estado["frases_usadas"] = list(dict.fromkeys(frases + [plano["texto"]]))[-30:]
+    estado["frases_usadas"] = list(dict.fromkeys(frases + list(textos.values())))[-30:]
     estado["itens"]["thumbnail"] = {"numero": numero, "arquivo": nome + ".jpg",
-                                    "texto": plano["texto"],
+                                    "textos": textos,
                                     "layout": plano.get("layout")}
     salvar(pasta, estado)
 
