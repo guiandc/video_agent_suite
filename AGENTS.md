@@ -58,7 +58,7 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
   do canal ou pessoais do dono.
 
 ## Estado atual (26/12/2026)
-- v1.16.0 (regras por elemento, vários textos e fontes), testada só com IA simulada; falta o dono
+- v1.16.1 (regras por elemento; tela inteira e opacidade), testada só com IA simulada; falta o dono
   testar no Windows (janela de escolher arquivo) e ver se o Qwen entende as regras.
 - O dono confirmou: giro no arquivo, Cancelar, Copiar e decisões nos cortes ao montar de novo.
   Falta confirmar: tags. Perfis: em ajuste conforme o uso dele.

@@ -81,6 +81,27 @@ def elementos_para(cfg, perfil, quadro, assunto):
     return fixos
 
 
+def tela_toda(regras):
+    return bool(re.search(r"tela\s+(inteira|toda|cheia)|toda\s+a\s+tela", regras, re.I))
+
+
+def opacidade(regras):
+    """"50% de opacidade", "opacidade de 50%" ou "30% de transparência" -> 0.0 a 1.0.
+    É lido pelo código, direto das regras, sem depender da IA."""
+    m = re.search(r"(\d{1,3})\s*%\s*(?:de\s+)?(opacidade|transpar[eê]ncia)"
+                  r"|(opacidade|transpar[eê]ncia)\s*(?:de|em|:)?\s*(\d{1,3})\s*%", regras, re.I)
+    if not m:
+        return 1.0
+    n = min(100, int(m[1] or m[4])) / 100
+    return 1 - n if (m[2] or m[3]).lower().startswith("transp") else n
+
+
+def transparente(regras):
+    """Pedaço de filtro do FFmpeg que aplica a opacidade, se houver."""
+    o = opacidade(regras)
+    return "" if o == 1 else f",colorchannelmixer=aa={o:.2f}"
+
+
 def lugar(posicao, largura, altura, margem=45):
     v, h = posicao.split("_")
     x = {"esquerda": margem, "centro": (L - largura) // 2, "direita": L - largura - margem}[h]
@@ -122,14 +143,14 @@ def compor(cfg, perfil, plano, quadro, pasta_perfil, trabalho, elementos):
 
     imagens = [e for e in elementos if e["tipo"] == "imagem"]
     # o que cobre a tela toda (moldura) fica por baixo dos outros
-    for e in sorted(imagens, key=lambda e: e["largura"] != "tela"):
+    for e in sorted(imagens, key=lambda e: not (e["largura"] == "tela" or tela_toda(e["regras"]))):
         origem = pasta_perfil / e["arquivo"]
         if not origem.is_file():
             continue
-        cheio = e["largura"] == "tela"
+        cheio = e["largura"] == "tela" or tela_toda(e["regras"])
         escala = f"{L}:{A}" if cheio else f"{int(e['largura'])}:{A}:force_original_aspect_ratio=decrease"
         arq = trabalho / origem.name
-        rodar(ff + ["-i", origem, "-vf", f"scale={escala},format=rgba", "-frames:v", "1", arq])
+        rodar(ff + ["-i", origem, "-vf", f"scale={escala},format=rgba{transparente(e['regras'])}", "-frames:v", "1", arq])
         lista.append((e["nome"], arq, *((0, 0) if cheio else lugar(e["posicao"], *tamanho_png(arq)))))
 
     for n, e in enumerate(e for e in elementos if e["tipo"] == "texto"):
@@ -144,7 +165,7 @@ def compor(cfg, perfil, plano, quadro, pasta_perfil, trabalho, elementos):
                     f"drawtext=fontfile=fonte_{n}.ttf:textfile=texto_{n}.txt:expansion=none:"
                     f"fontsize={min(int(e['tamanho']), int(2100 / len(texto)))}:fontcolor={e['cor']}:"
                     f"borderw={round(e['espessura'] * 1.5)}:bordercolor={e['borda']}:"
-                    + lugar_texto(perfil, e["posicao"], plano.get("layout")),
+                    + lugar_texto(perfil, e["posicao"], plano.get("layout")) + transparente(e["regras"]),
                     "-frames:v", "1", f"texto_{n}.png"], cwd=trabalho)
         lista.append((f"Texto - {texto}", trabalho / f"texto_{n}.png", 0, 0))
 

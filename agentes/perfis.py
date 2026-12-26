@@ -171,7 +171,7 @@ def _posicao_lida(valor):
     Devolve "" se a IA não informou."""
     t = unicodedata.normalize("NFKD", str(valor or "")).encode("ascii", "ignore").decode().lower()
     t = t.strip()
-    if t in SEM_VALOR:
+    if t in SEM_VALOR or "tela" in re.findall(r"[a-z]+", t):  # "tela inteira" é tamanho
         return ""
     lidas, sobra = set(), False
     for palavra in re.findall(r"[a-z]+", t):
@@ -229,7 +229,8 @@ def _ler_elemento(cfg, e):
         aspas = re.findall(r'["“](.+?)["”]', e["regras"])
         valores["fixo"] = fixo if fixo.lower() in [a.strip().lower() for a in aspas] else ""
     else:
-        valores["largura"] = _largura(novo.get("tamanho"))
+        cheio = "tela" in str(posicao or "").lower()
+        valores["largura"] = "tela" if cheio else _largura(novo.get("tamanho"))
     return valores
 
 

@@ -2,6 +2,10 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.16.1 (26/12/2026)
+- Corrigido o erro "posição que não existe (tela)" ao pedir um elemento na tela inteira.
+- A opacidade escrita nas regras (ex.: "50% de opacidade") agora é aplicada.
+
 ## 1.16.0 (26/12/2026)
 - Cada elemento da thumbnail tem a própria caixa "Regras de aplicação", no lugar do texto único de orientações.
 - Textos viraram elementos: dá para ter vários, cada um com fonte, cores, tamanho e regras. Entre aspas sai exatamente igual.
