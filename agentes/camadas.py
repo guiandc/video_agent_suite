@@ -21,6 +21,7 @@ def escolher_quadro(cfg, estilo, quadros, assunto):
                "Depois escolha o quadro que, sozinho, mostra esse assunto: a pessoa, o objeto, o "
                "lugar ou a ação principal, bem visível, nítido e sem transição.\n"
                f"Layouts para o texto (não cubra rostos): {', '.join(estilo['layouts'])}\n"
+               f"Orientações do dono (use o que valer para o fundo): {estilo['orientacoes']}\n"
                'Responda só com JSON: {"quadro": 0, "motivo": "...", "layout": "..."}')
     conteudo = [{"type": "text", "text": assunto}]
     for n, q in enumerate(quadros):
@@ -33,7 +34,7 @@ def criar_frase(cfg, estilo, assunto, usadas):
     """Pede várias frases e fica com a primeira inédita: quem barra repetição é o código."""
     chave = lambda f: re.sub(r"\W+", "", f).upper()
     vistas = {chave(f) for f in usadas}
-    sistema = (f"Você escreve o texto de thumbnails. Regras: {estilo['regras']}\n"
+    sistema = (f"Você escreve o texto de thumbnails. Orientações do dono (use o que valer para o texto):\n{estilo['orientacoes']}\n"
                "Proponha 8 frases bem diferentes entre si, com outras palavras e outros ângulos.\n"
                'Responda só com JSON: {"frases": ["..."]}')
     texto = assunto
@@ -105,19 +106,16 @@ def compor(cfg, perfil, plano, quadro, pasta_perfil, trabalho, elementos):
                 "-frames:v", "1", fundo])
     lista = [("Fundo", fundo, 0, 0)]
 
-    def imagem(rotulo, origem, onde, caixa_altura):
-        arq = trabalho / origem.name
-        rodar(ff + ["-i", origem, "-vf", f"scale={int(onde['largura'])}:{int(caixa_altura)}:"
-                    "force_original_aspect_ratio=decrease,format=rgba", "-frames:v", "1", arq])
-        lista.append((rotulo, arq, *lugar(onde["posicao"], *tamanho_png(arq))))
-
-    for e in elementos:
+    # o que cobre a tela toda (moldura) fica por baixo dos outros
+    for e in sorted(elementos, key=lambda e: e["largura"] != "tela"):
         origem = pasta_perfil / e["arquivo"]
-        if origem.is_file():
-            imagem(e["nome"], origem, e, A)
-    logo = pasta_perfil / "logo.png"
-    if logo.is_file():  # a logo cabe num quadrado
-        imagem("Logo", logo, perfil["logo"], perfil["logo"]["largura"])
+        if not origem.is_file():
+            continue
+        cheio = e["largura"] == "tela"
+        escala = f"{L}:{A}" if cheio else f"{int(e['largura'])}:{A}:force_original_aspect_ratio=decrease"
+        arq = trabalho / origem.name
+        rodar(ff + ["-i", origem, "-vf", f"scale={escala},format=rgba", "-frames:v", "1", arq])
+        lista.append((e["nome"], arq, *((0, 0) if cheio else lugar(e["posicao"], *tamanho_png(arq)))))
 
     texto = str(plano.get("texto", "")).strip().upper()[:40]
     fonte = pasta_perfil / "fonte.ttf"
@@ -132,7 +130,7 @@ def compor(cfg, perfil, plano, quadro, pasta_perfil, trabalho, elementos):
             or next(iter(layouts.values()))
         rodar(ff + ["-f", "lavfi", "-i", f"color=c=black@0.0:s={L}x{A},format=rgba", "-vf",
                     "drawtext=fontfile=fonte.ttf:textfile=texto.txt:expansion=none:"
-                    f"fontsize={min(195, int(2100 / len(texto)))}:fontcolor={perfil['cor_texto']}:"
+                    f"fontsize={min(int(perfil['tamanho_texto']), int(2100 / len(texto)))}:fontcolor={perfil['cor_texto']}:"
                     f"borderw={round(perfil['espessura_borda'] * 1.5)}:"
                     f"bordercolor={perfil['cor_borda']}:x={layout['x']}:y={layout['y']}",
                     "-frames:v", "1", "texto.png"], cwd=trabalho)

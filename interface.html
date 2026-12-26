@@ -129,17 +129,15 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  <div class="linha"><button id="fechar_config" class="chip">‹ Voltar</button><select id="perfil_config"></select>
   <button class="chip" id="novo_perfil">Novo</button><button class="chip" id="duplicar_perfil">Duplicar</button><button class="chip" id="excluir_perfil">Excluir</button></div>
  <fieldset><legend>Perfil</legend><label>Nome <input type="text" id="c_nome" maxlength="40"></label></fieldset>
- <fieldset><legend>Logo</legend><div class="linha"><span id="estado_logo"></span><input type="file" id="f_logo" accept="image/png,image/jpeg"><button class="chip" id="tirar_logo">Remover</button></div>
-  <div class="linha"><label>Posição <select id="c_logo_posicao"></select></label><label>Largura <input type="number" class="campo" id="c_logo_largura" min="40" max="1920"></label></div></fieldset>
- <fieldset><legend>Texto da thumbnail</legend><div class="linha"><span id="estado_fonte"></span><input type="file" id="f_fonte" accept=".ttf,.otf"><button class="chip" id="tirar_fonte">Remover</button></div>
-  <div class="linha"><label>Cor <input type="color" id="c_cor_texto"></label><label>Cor da borda <input type="color" id="c_cor_borda"></label>
-   <label>Espessura <input type="number" class="campo" id="c_espessura_borda" min="0" max="30"></label><label>Posição <select id="c_posicao_texto"></select></label></div>
-  <label>Regras da frase<textarea id="c_regras" rows="2"></textarea></label></fieldset>
- <fieldset><legend>Imagem de fundo</legend><div class="linha"><label>Contraste <input type="number" class="campo" id="c_contraste" min="0.5" max="2" step="0.1"></label><label>Saturação <input type="number" class="campo" id="c_saturacao" min="0" max="3" step="0.1"></label></div></fieldset>
- <fieldset><legend>Elementos</legend><small>Imagens extras (PNG com fundo transparente fica melhor). Em "quando usar", escreva "sempre" ou a situação, e a IA decide.</small>
+ <fieldset><legend>Orientações da thumbnail</legend><small>Escreva como quer a thumbnail: a frase e cada elemento (posição, tamanho e quando usar). Ex.: "Logo sempre em cima à direita, pequena. Moldura na tela toda."</small>
+  <textarea id="c_orientacoes" rows="7" maxlength="3000"></textarea></fieldset>
+ <fieldset><legend>Elementos</legend><small>Logo, moldura, seta e outras imagens (PNG com fundo transparente). Cite nas orientações o nome de cada uma.</small>
   <div id="c_elementos"></div><div class="linha">Adicionar <input type="file" id="f_elemento" accept="image/png,image/jpeg"></div></fieldset>
+ <fieldset><legend>Fonte da frase</legend><div class="linha"><span id="estado_fonte"></span><input type="file" id="f_fonte" accept=".ttf,.otf"><button class="chip" id="tirar_fonte">Remover</button></div>
+  <div class="linha"><label>Tamanho máximo <input type="number" class="campo" id="c_tamanho_texto" min="40" max="300"></label><label>Cor <input type="color" id="c_cor_texto"></label><label>Cor da borda <input type="color" id="c_cor_borda"></label><label>Espessura <input type="number" class="campo" id="c_espessura_borda" min="0" max="30"></label></div></fieldset>
  <fieldset><legend>Descrição</legend><label>Texto fixo, colocado no fim de toda descrição<textarea id="c_texto_fixo" rows="5"></textarea></label></fieldset>
  <div class="linha"><button id="salvar_perfil">Salvar</button><button class="chip" id="testar_perfil">Salvar e testar</button><span id="erro_config"></span></div>
+ <div id="leitura"></div>
  <img id="previa_perfil" alt="Thumbnail de exemplo" hidden>
 </div></div>
 <div id="registro" hidden><div><button id="copiar_logs">Copiar</button> <button id="fechar_logs">Fechar</button></div><pre></pre></div>
@@ -388,24 +386,29 @@ perfil_inicio.onchange=()=>{perfil_inicio.blur();enviar("/perfil",{id:perfil_ini
 perfil_projeto.onchange=()=>{perfil_projeto.blur();enviar("/perfil",{id:perfil_projeto.value})};
 let perfil=null;
 const lugares=["cima","meio","baixo"].flatMap(v=>["esquerda","centro","direita"].map(h=>[v+"_"+h,(v+", "+h).replace("meio, centro","centro")]));
-const nomes_layout={texto_embaixo:"Embaixo",texto_em_cima:"Em cima",texto_a_esquerda:"À esquerda"};
-const simples=["nome","regras","texto_fixo","cor_texto","cor_borda","espessura_borda","contraste","saturacao","posicao_texto"];
+const nomes_layout={texto_embaixo:"embaixo",texto_em_cima:"em cima",texto_a_esquerda:"à esquerda"};
+const simples=["nome","orientacoes","texto_fixo","cor_texto","cor_borda","espessura_borda","tamanho_texto"];
 const campo=k=>document.getElementById("c_"+k);
-function formulario(){const d={logo:{posicao:c_logo_posicao.value,largura:c_logo_largura.value}};
+function formulario(){const d={};
  for(const k of simples)d[k]=campo(k).value;
- d.elementos=[...c_elementos.children].map(l=>({arquivo:l.dataset.arquivo,posicao:l.querySelector("select").value,largura:l.querySelector("input[type=number]").value,quando:l.querySelector("input[type=text]").value}));
+ d.elementos=[...c_elementos.children].map(l=>({arquivo:l.dataset.arquivo,nome:l.querySelector("input").value}));
  return d}
-function linhaElemento(e){const l=document.createElement("div"),s=document.createElement("select"),n=document.createElement("input"),q=document.createElement("input");
- l.className="linha";l.dataset.arquivo=e.arquivo;opcoes(s,lugares,e.posicao);n.type="number";n.className="campo";n.value=e.largura;n.title="Largura";q.type="text";q.value=e.quando;q.style.flex=1;q.placeholder="quando usar";
- const x=botao("Remover",()=>mexer({op:"remover",arquivo:e.arquivo}));x.className="chip";l.append(texto("b",e.nome),s,n,q,x);return l}
+function linhaElemento(e){const l=document.createElement("div"),n=document.createElement("input");
+ l.className="linha";l.dataset.arquivo=e.arquivo;n.type="text";n.value=e.nome;n.maxLength=40;n.title="Nome";
+ const x=botao("Remover",()=>mexer({op:"remover",arquivo:e.arquivo}));x.className="chip";l.append(n,x);return l}
+// o que a IA entendeu das orientações; é isso que o código aplica em toda thumbnail
+function mostrarLeitura(){leitura.replaceChildren();if(!perfil.elementos.length)return;
+ if(!perfil.atualizado)return leitura.append(texto("p","Orientações ainda não lidas. Clique em Salvar com o LM Studio aberto."));
+ const t=document.createElement("table");t.cellPadding=6;
+ const linha=c=>{const r=t.insertRow();for(const v of c)r.insertCell().textContent=v};
+ linha(["Elemento","Posição","Largura","Quando"]);
+ for(const e of perfil.elementos){const cheio=e.largura==="tela";linha([e.nome,cheio?"tela toda":Object.fromEntries(lugares)[e.posicao],cheio?"tela toda":e.largura+" px",e.quando])}
+ leitura.append(texto("b","O que foi entendido"),t,texto("small","Frase: "+(nomes_layout[perfil.posicao_texto]||"a IA escolhe o lugar")))}
 async function carregarPerfil(id){perfil=await (await fetch("/perfil?id="+encodeURIComponent(id))).json();
  opcoes(perfil_config,estado.perfis.map(p=>[p.id,p.nome]),perfil.id);perfil_config.value=perfil.id;
- opcoes(c_logo_posicao,lugares,perfil.logo.posicao);c_logo_largura.value=perfil.logo.largura;
- opcoes(c_posicao_texto,[["","A IA escolhe"],...Object.keys(perfil.layouts).map(k=>[k,nomes_layout[k]||k])],perfil.posicao_texto);
  for(const k of simples)campo(k).value=perfil[k];
- estado_logo.textContent=perfil.tem_logo?"Logo enviada.":"Sem logo.";tirar_logo.hidden=!perfil.tem_logo;
  estado_fonte.textContent=perfil.tem_fonte?"Fonte própria.":"Fonte padrão (config.json).";tirar_fonte.hidden=!perfil.tem_fonte;
- c_elementos.replaceChildren(...perfil.elementos.map(linhaElemento));excluir_perfil.disabled=perfil.id=="padrao"}
+ c_elementos.replaceChildren(...perfil.elementos.map(linhaElemento));excluir_perfil.disabled=perfil.id=="padrao";mostrarLeitura()}
 async function postar(dados){erro_config.textContent="";
  try{const r=await fetch("/perfis",{method:"POST",headers:{"X-Esteira":"1"},body:JSON.stringify(dados)}),j=await r.json();
   if(!r.ok){erro_config.textContent=j.erro||"Falhou";return null}await atualizar();return j.id}
@@ -413,18 +416,25 @@ async function postar(dados){erro_config.textContent="";
 const salvar=()=>postar({op:"salvar",id:perfil.id,perfil:formulario()});
 // grava o que está no formulário antes, para o envio ou a remoção não perder o que foi digitado
 async function mexer(dados){if(!await salvar())return;const id=await postar({...dados,id:perfil.id});if(id)await carregarPerfil(id)}
-for(const [el,tipo] of [[f_logo,"logo"],[f_fonte,"fonte"],[f_elemento,"elemento"]])el.onchange=()=>{const a=el.files[0];if(!a)return;
+for(const [el,tipo] of [[f_fonte,"fonte"],[f_elemento,"elemento"]])el.onchange=()=>{const a=el.files[0];if(!a)return;
  const r=new FileReader();r.onload=async()=>{await mexer({op:"enviar",tipo,nome:a.name,dados:r.result.split(",")[1]||""});el.value=""};r.readAsDataURL(a)};
-tirar_logo.onclick=()=>mexer({op:"remover",arquivo:"logo.png"});tirar_fonte.onclick=()=>mexer({op:"remover",arquivo:"fonte.ttf"});
+tirar_fonte.onclick=()=>mexer({op:"remover",arquivo:"fonte.ttf"});
 abrir_config.onclick=async()=>{erro_config.textContent="";previa_perfil.hidden=true;await carregarPerfil(perfil_inicio.value);config.hidden=false};
 fechar_config.onclick=()=>config.hidden=true;
 perfil_config.onchange=()=>{previa_perfil.hidden=true;erro_config.textContent="";carregarPerfil(perfil_config.value)};
 async function novoPerfil(copiar){if(copiar&&!await salvar())return;const nome=prompt("Nome do perfil:");if(!nome)return;const id=await postar({op:"criar",nome,copiar,id:perfil.id});if(id){previa_perfil.hidden=true;await carregarPerfil(id)}}
 novo_perfil.onclick=()=>novoPerfil(false);duplicar_perfil.onclick=()=>novoPerfil(true);
-excluir_perfil.onclick=async()=>{if(!confirm(`Excluir o perfil "${perfil.nome}"? A logo, a fonte e os elementos dele são apagados.`))return;
+excluir_perfil.onclick=async()=>{if(!confirm(`Excluir o perfil "${perfil.nome}"? A fonte e os elementos dele são apagados.`))return;
  const id=await postar({op:"excluir",id:perfil.id});if(id){previa_perfil.hidden=true;await carregarPerfil(id)}};
-salvar_perfil.onclick=async()=>{const id=await salvar();if(id){await carregarPerfil(id);erro_config.textContent="Salvo."}};
-testar_perfil.onclick=async()=>{const id=await salvar();if(!id)return;await carregarPerfil(id);
+// grava e pede a leitura das orientações; se a IA falhar, mostra o motivo e o ⟳
+async function salvarELer(){const id=await salvar();if(!id)return null;
+ erro_config.textContent="Lendo as orientações...";salvar_perfil.disabled=testar_perfil.disabled=true;
+ const lido=await postar({op:"interpretar",id});salvar_perfil.disabled=testar_perfil.disabled=false;
+ const motivo=erro_config.textContent;await carregarPerfil(id);
+ if(!lido){erro_config.textContent=motivo+" ";const b=botao("⟳",salvarELer);b.className="chip";erro_config.append(b);return null}
+ erro_config.textContent="Salvo.";return id}
+salvar_perfil.onclick=salvarELer;
+testar_perfil.onclick=async()=>{const id=await salvarELer();if(!id)return;
  previa_perfil.onerror=()=>{previa_perfil.hidden=true;erro_config.textContent="Não consegui gerar o exemplo. Veja os logs."};
  previa_perfil.onload=()=>{previa_perfil.hidden=false;previa_perfil.scrollIntoView()};previa_perfil.src="/perfil_previa?id="+encodeURIComponent(id)+"&t="+Date.now()};
 const tocador=janela.querySelector("video");

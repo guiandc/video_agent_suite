@@ -462,6 +462,8 @@ def acao_perfil(dados):
         return perfis.PADRAO
     if op == "salvar":
         perfis.salvar(ident, dados.get("perfil", {}))
+    elif op == "interpretar":
+        perfis.interpretar(esteira.carregar_config(), ident)
     elif op == "enviar":
         cfg = esteira.carregar_config()
         perfis.enviar_arquivo(cfg, ident, dados.get("tipo"), dados.get("nome", ""),

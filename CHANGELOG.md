@@ -2,6 +2,10 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.14.0 (26/12/2026)
+- Perfil: a thumbnail é descrita num texto de orientações; a IA o lê ao salvar e mostra o que entendeu (posição, tamanho e quando usar).
+- A logo virou um elemento da lista. A fonte ganhou tamanho máximo. Contraste e saturação saíram da tela.
+
 ## 1.13.0 (26/12/2026)
 - Perfis de canal: seletor e Configurações na página inicial, e troca de perfil dentro do projeto.
 - Cada perfil tem logo, fonte, cores, regras e posição da frase, contraste, saturação e texto fixo da descrição.

@@ -7,8 +7,8 @@ Os arquivos são ordenados pela data de gravação. O resultado fica em `saida/<
 
 ## Perfis
 Na página inicial da interface, escolha o perfil do canal ou clique em **Configurações** para
-criar e editar: logo, fonte, cores e regras da thumbnail, elementos extras e o texto fixo da
-descrição. O projeto guarda o perfil usado.
+criar e editar: orientações da thumbnail (em texto), elementos como logo e moldura, fonte e o
+texto fixo da descrição. O projeto guarda o perfil usado.
 
 Os perfis ficam em `perfis/`, só no seu computador: **faça cópia dessa pasta**. Na primeira vez,
 o perfil Padrão é criado a partir de `estilo/`; depois disso, a interface usa só `perfis/`.

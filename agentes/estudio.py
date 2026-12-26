@@ -227,6 +227,7 @@ def gerar_thumbnail(pasta, momento=None, perfil=None):
 
 def _gerar_thumbnail(pasta, temp, momento, perfil):
     cfg, estado = esteira.carregar_config(), carregar(pasta)
+    perfis.interpretar(cfg, perfil)  # só chama a IA se as orientações mudaram
     estilo, pasta_perfil = perfis.ler(perfil), perfis.pasta(perfil)
     item = estado["itens"].get("thumbnail") or {}
     frases = estado.get("frases_usadas", [])
