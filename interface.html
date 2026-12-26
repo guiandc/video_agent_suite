@@ -254,7 +254,7 @@ function abaVideo(e){
   t_cortes.textContent=`Cortes (${l.length})`+(vistos?` · ${vistos} revisado(s)`:"");cortes.replaceChildren();
   if(!e.cortes)return cortes.append(texto("p",e.pasta?"Este projeto é antigo. Monte o vídeo de novo (⟳) para ver os cortes.":"Os cortes aparecem depois que o vídeo for montado."));
   if(!l.length)return cortes.append(texto("p","Nenhum corte foi feito."));
-  cortes.append(texto("p","Devolver um trecho regrava a timeline.fcpxml. Se o DaVinci já a importou, importe de novo."));
+  cortes.append(texto("p","Devolver um trecho regrava a timeline.fcpxml. Se o DaVinci já a importou, importe de novo. Ao montar de novo, os devolvidos continuam no vídeo e os revisados continuam como estão."));
   for(const c of l)cortes.append(cartao(c,e.pasta))});
 }
 function cartaoArquivo(v,ocupado){
@@ -271,7 +271,7 @@ function cartaoArquivo(v,ocupado){
  return d}
 const minutos=m=>{const s=Math.round(m*60);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
 // linha do tempo da thumbnail: o navegador abre o vídeo final e pula direto para o ponto
-let marca=0,arrastando=false;
+let ponto=0,arrastando=false;
 const video=quadro_final,dur=()=>estado.final.duracao;
 function prepararFita(e){
  const origem=e.final&&e.final.data?`/final_video?v=${e.final.data}&p=${encodeURIComponent(e.pasta)}`:"";
@@ -285,18 +285,18 @@ function mostrarQuadro(){
  if(m){barra.firstElementChild.style.left=100*escolha.t/dur()+"%";tira_hora.textContent=`${relogio_de(escolha.t)} de ${relogio_de(dur())}`}
  else tira_hora.textContent=""}
 // um pedido de salto por vez: enquanto o vídeo procura, só o último ponto importa
-function ir(t){marca=Math.min(Math.max(t,0),Math.max(dur()-.1,0));escolha={t:marca,pasta:estado.pasta};
- if(!video.seeking)video.currentTime=marca;mostrarQuadro();gimp.hidden=true}
-video.onseeked=()=>{if(Math.abs(video.currentTime-marca)>.01)video.currentTime=marca};
+function ir(t){ponto=Math.min(Math.max(t,0),Math.max(dur()-.1,0));escolha={t:ponto,pasta:estado.pasta};
+ if(!video.seeking)video.currentTime=ponto;mostrarQuadro();gimp.hidden=true}
+video.onseeked=()=>{if(Math.abs(video.currentTime-ponto)>.01)video.currentTime=ponto};
 video.onerror=()=>{if(video.getAttribute("src"))tira_aviso.textContent="O navegador não abriu este vídeo. Exporte em MP4 (H.264)."};
 const noPonto=ev=>{const r=barra.getBoundingClientRect();ir((ev.clientX-r.left)/r.width*dur())};
 barra.onpointerdown=ev=>{arrastando=true;barra.setPointerCapture(ev.pointerId);noPonto(ev)};
 barra.onpointermove=ev=>{if(arrastando)noPonto(ev)};
 barra.onpointerup=barra.onpointercancel=()=>arrastando=false;
-q_antes.onclick=()=>ir(marca-1/30);q_depois.onclick=()=>ir(marca+1/30);
+q_antes.onclick=()=>ir(ponto-1/30);q_depois.onclick=()=>ir(ponto+1/30);
 const soltar=()=>{escolha=null;desenhado="";mostrar(estado)};
 cancelar.onclick=soltar;
-usar.onclick=async()=>{if(await enviar("/acao",{acao:"thumbnail",momento:marca}))soltar()};
+usar.onclick=async()=>{if(await enviar("/acao",{acao:"thumbnail",momento:ponto}))soltar()};
 function desenharFinal(e){
  previa.append(texto("p","Edite no DaVinci, exporte o vídeo pronto e escolha o arquivo aqui. Título, descrição com capítulos, legendas e thumbnail são feitos a partir dele. Se exportar de novo, escolha de novo: esses itens são refeitos."));
  if(e.final)previa.append(texto("p",`Vídeo final: ${e.final.arquivo} (${relogio_de(e.final.duracao)})`));

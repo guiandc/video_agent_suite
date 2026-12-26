@@ -57,14 +57,14 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
   `*.v-project`, músicas, logo, `estilo/estilo.json` ou `estilo/canal.txt`, nem informações
   do canal ou pessoais do dono.
 
-## Estado atual (25/12/2026)
-- v1.11.0. Testada só com IA e Whisper simulados. Falta testar no Windows: v1.9.0 (MP4 H.264 na
-  linha do tempo, giro no arquivo) e v1.10.0 (Cancelar; se o LM Studio para de gerar ao cancelar).
+## Estado atual (26/12/2026)
+- v1.12.0 (decisões nos cortes mantidas ao montar de novo), testada só com IA e Whisper simulados.
+- v1.11.1: o dono processou os arquivos e gerou a thumbnail do vídeo final sem problemas. Falta
+  ele confirmar: giro no arquivo, Cancelar (se o LM Studio para de gerar), tags e botões Copiar.
 - Pendente, se o dono quiser: tempo personalizado em vídeos curtos (aceitar mm:ss).
 - Script do DaVinci não funcionou no teste dele (motivo desconhecido).
 
 ## Próximas ideias (não implementar sem pedido)
-Manter cortes devolvidos ao reprocessar;
 Shorts verticais; marcar trechos para gameplay; lives. Ver também `IDEIAS.md`.
 
 ## Decisões
@@ -73,3 +73,5 @@ versões está no `CHANGELOG.md`.
 
 - 25/12/2026: tarefa demorada nova usa `comum.rodar` e `comum.perguntar_ia` (já canceláveis) e
   informa o progresso com `andamento.passo`. Sem previsão de término na tela.
+- 26/12/2026: ao montar de novo, devolvidos e revisados ficam como o dono decidiu (acima da IA e do
+  tempo escolhido); devolvido não precisa ser revisado. Corte nem devolvido nem revisado: a IA decide.
