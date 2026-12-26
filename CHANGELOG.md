@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.11.1 (26/12/2026)
+- Corrigido o clique no nome do programa, que não voltava à página inicial (desde a v1.8.0).
+
 ## 1.11.0 (25/12/2026)
 - Publicação: tela de Tags, geradas pela IA e limitadas aos 500 caracteres do YouTube.
 - Botão Copiar no título, na descrição e nas tags.
