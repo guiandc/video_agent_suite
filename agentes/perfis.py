@@ -129,9 +129,39 @@ def ler(ident):
             "atualizado": perfil.get("lido") == _assinatura(perfil)}
 
 
+PALAVRAS = {**dict.fromkeys(("cima", "topo", "superior", "alto", "acima"), "cima"),
+            **dict.fromkeys(("baixo", "embaixo", "abaixo", "inferior", "rodape"), "baixo"),
+            **dict.fromkeys(("esquerda", "esquerdo"), "esquerda"),
+            **dict.fromkeys(("direita", "direito"), "direita"),
+            **dict.fromkeys(("meio", "centro", "central", "centralizado", "centralizada"), "centro")}
+SEM_VALOR = {"", "vazio", "nenhum", "nenhuma", "null", "none"}
+LIGACOES = {"canto", "lado", "parte", "no", "na", "em", "a", "o", "ao", "do", "da", "de", "e"}
+
+
+def _posicao_lida(valor):
+    """"Superior direito", "cima-direita" ou só "direita" -> uma das nove posições.
+    Devolve "" se a IA não informou."""
+    t = unicodedata.normalize("NFKD", str(valor or "")).encode("ascii", "ignore").decode().lower()
+    t = t.strip()
+    if t in SEM_VALOR:
+        return ""
+    lidas, sobra = set(), False
+    for palavra in re.findall(r"[a-z]+", t):
+        if palavra in PALAVRAS:
+            lidas.add(PALAVRAS[palavra])
+        elif palavra not in LIGACOES:
+            sobra = True
+    v, h = lidas & {"cima", "baixo"}, lidas & {"esquerda", "direita"}
+    if sobra or not lidas or len(v) > 1 or len(h) > 1:
+        raise RuntimeError(f"A IA devolveu uma posição que não existe ({valor}). Tente de novo.")
+    return f"{min(v, default='meio')}_{min(h, default='centro')}"
+
+
 def _largura(valor):
     """pequeno, medio, grande, tela, "200" (px) ou "20%" -> pixels ou "tela"."""
     t = str(valor or "medio").strip().lower().replace("é", "e").replace(",", ".")
+    if t in SEM_VALOR:
+        t = "medio"
     if t.startswith("tela"):
         return "tela"
     if t in TAMANHOS:
@@ -170,10 +200,7 @@ def interpretar(cfg, ident):
     except (AttributeError, KeyError, TypeError, json.JSONDecodeError):
         raise RuntimeError("A IA não entendeu todos os elementos. Tente de novo.") from None
     for e, novo in zip(elementos, novos):
-        posicao = str(novo.get("posicao") or "")
-        if posicao and posicao not in POSICOES:
-            raise RuntimeError(f"A IA devolveu uma posição que não existe ({posicao}). "
-                               "Tente de novo.")
+        posicao = _posicao_lida(novo.get("posicao"))
         e.update(posicao=posicao or e["posicao"], largura=_largura(novo.get("tamanho")),
                  quando=str(novo.get("quando") or "sempre")[:200])
     perfil["posicao_texto"] = FRASE.get(frase, "")

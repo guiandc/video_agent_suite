@@ -2,6 +2,12 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.15.0 (26/12/2026)
+- Copiar virou um ícone no canto da própria caixa de texto.
+- Página inicial: sem o seletor de perfil; Configurações virou um botão de engrenagem. O perfil é escolhido dentro do projeto, e o próximo projeto começa com o último escolhido.
+- Configurações separadas em Perfil, Thumbnail e Descrição do vídeo; Novo, Duplicar e Excluir viraram ícones com explicação ao passar o mouse.
+- Corrigido o erro "posição que não existe": o programa entende outras formas que a IA usa (ex.: "superior direito", "direita", "vazio").
+
 ## 1.14.0 (26/12/2026)
 - Perfil: a thumbnail é descrita num texto de orientações; a IA o lê ao salvar e mostra o que entendeu (posição, tamanho e quando usar).
 - A logo virou um elemento da lista. A fonte ganhou tamanho máximo. Contraste e saturação saíram da tela.

@@ -58,12 +58,10 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
   do canal ou pessoais do dono.
 
 ## Estado atual (26/12/2026)
-- v1.14.0 (orientações da thumbnail em texto), testada só com IA simulada; falta o dono ver se o
-  Qwen entende as orientações.
-- v1.13.0 (perfis de canal), testada só com IA e Whisper simulados; o dono ainda não testou.
-- v1.12.0 (decisões nos cortes mantidas ao montar de novo), testada só com IA e Whisper simulados.
-- v1.11.1: o dono processou os arquivos e gerou a thumbnail do vídeo final sem problemas. Falta
-  ele confirmar: giro no arquivo, Cancelar (se o LM Studio para de gerar), tags e botões Copiar.
+- v1.15.0 (ícones, Configurações por seção, correção da posição na thumbnail), testada só com IA
+  simulada; falta o dono ver se o Qwen entende as orientações e gera a thumbnail.
+- O dono confirmou: giro no arquivo, Cancelar, Copiar e decisões nos cortes ao montar de novo.
+  Falta confirmar: tags. Perfis: em ajuste conforme o uso dele.
 - Pendente, se o dono quiser: tempo personalizado em vídeos curtos (aceitar mm:ss).
 - Script do DaVinci não funcionou no teste dele (motivo desconhecido).
 

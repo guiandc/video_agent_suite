@@ -439,9 +439,9 @@ def girar(nome, desfazer):
 
 
 def mudar_perfil(ident):
-    """Na página inicial vale para o próximo projeto; dentro de um, para o projeto aberto."""
+    """Vale para o projeto aberto; os próximos projetos começam com o último escolhido."""
+    perfis.escolher(ident)
     if not situacao["videos"]:
-        perfis.escolher(ident)
         return
     situacao["perfil"] = perfis.pasta(ident).name
     if situacao["projeto"]:
