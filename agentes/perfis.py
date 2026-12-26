@@ -237,11 +237,8 @@ def _ler_elemento(cfg, e):
     return valores
 
 
-def interpretar(cfg, ident):
-    """A IA lê as regras de cada elemento uma vez; depois o código aplica os mesmos valores.
-    O erro fica anotado no elemento, para a tela mostrar no lugar certo."""
-    p = pasta(ident)
-    perfil = _carregar(p)
+def _ler_pendentes(cfg, perfil, gravar=lambda: None):
+    """Lê os elementos cujas regras mudaram. O erro fica anotado no elemento."""
     if not cfg.get("usar_ia", True):
         return
     falhas = []
@@ -257,9 +254,26 @@ def interpretar(cfg, ident):
         except RuntimeError as erro:
             e["erro"] = str(erro)
             falhas.append(f"{e['nome']}: {erro}")
-        escrever(p / "perfil.json", perfil)
+        gravar()
     if falhas:
         raise RuntimeError("\n".join(falhas))
+
+
+def interpretar(cfg, ident):
+    """A IA lê as regras de cada elemento uma vez; depois o código aplica os mesmos valores.
+    O erro fica anotado no elemento, para a tela mostrar no lugar certo."""
+    p = pasta(ident)
+    perfil = _carregar(p)
+    _ler_pendentes(cfg, perfil, lambda: escrever(p / "perfil.json", perfil))
+
+
+def rascunho(cfg, ident, dados):
+    """O perfil como está no formulário, com as regras lidas, sem gravar. -> (perfil, pasta)"""
+    p = pasta(ident)
+    perfil = _carregar(p)
+    _aplicar(perfil, dados)
+    _ler_pendentes(cfg, perfil)
+    return perfil, p
 
 
 def listar():
@@ -315,10 +329,15 @@ def _numero(valor, minimo, maximo, reserva):
 
 
 def salvar(ident, dados):
-    """Só grava os campos conhecidos, dentro dos limites."""
     p = pasta(ident)
     perfil = _carregar(p)
     perfil["nome"] = _nome(dados.get("nome", perfil["nome"]), p.name)
+    _aplicar(perfil, dados)
+    escrever(p / "perfil.json", perfil)
+
+
+def _aplicar(perfil, dados):
+    """Só os campos conhecidos, dentro dos limites."""
     perfil["texto_fixo"] = str(dados.get("texto_fixo", perfil["texto_fixo"]))[:3000].strip()
     novos = {e.get("id"): e for e in dados.get("elementos", [])}
     for e in perfil["elementos"]:
@@ -330,7 +349,6 @@ def salvar(ident, dados):
                 e[campo] = _cor(novo.get(campo), e[campo])
             for campo, minimo, maximo in (("espessura", 0, 30), ("tamanho", 40, 300)):
                 e[campo] = _numero(novo.get(campo), minimo, maximo, e[campo])
-    escrever(p / "perfil.json", perfil)
 
 
 def _imagem(cfg, dados, destino):

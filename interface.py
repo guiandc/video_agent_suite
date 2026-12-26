@@ -561,6 +561,8 @@ def acao_perfil(dados):
         return perfis.PADRAO
     if op == "salvar":
         perfis.salvar(ident, dados.get("perfil", {}))
+        if "sons" in dados:
+            perfis.salvar_sons(ident, dados["sons"])
     elif op == "interpretar":
         perfis.interpretar(esteira.carregar_config(), ident)
     elif op == "arquivo":  # imagem nova (sem elemento) ou troca do arquivo de um
@@ -572,8 +574,6 @@ def acao_perfil(dados):
         perfis.fonte_padrao(ident, dados.get("elemento"))
     elif op == "remover":
         perfis.remover(ident, dados.get("elemento"))
-    elif op == "sons":
-        perfis.salvar_sons(ident, dados.get("sons", {}))
     elif op == "musica_add":
         for caminho in escolher_musicas():
             perfis.adicionar_musica(ident, caminho)
@@ -617,6 +617,10 @@ def ver_estado():
             "relatorio": relatorio.read_text(encoding="utf-8") if relatorio and relatorio.exists() else ""}
 
 
+TIPOS_MIDIA = {".webm": "video/webm", ".mkv": "video/webm", ".mp3": "audio/mpeg",
+               ".wav": "audio/wav", ".flac": "audio/flac", ".m4a": "audio/mp4", ".ogg": "audio/ogg"}
+
+
 class Pagina(BaseHTTPRequestHandler):
     def responder(self, corpo, tipo="application/json", codigo=200):
         if tipo == "application/json":
@@ -650,8 +654,7 @@ class Pagina(BaseHTTPRequestHandler):
         ini = int(r[1]) if r else 0
         fim = min(int(r[2] or total - 1) if r else total - 1, total - 1)
         self.send_response(206 if r else 200)
-        self.send_header("Content-Type", "video/webm" if arq.suffix.lower() in (".webm", ".mkv")
-                         else "video/mp4")
+        self.send_header("Content-Type", TIPOS_MIDIA.get(arq.suffix.lower(), "video/mp4"))
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(fim - ini + 1))
         if r:
@@ -710,16 +713,18 @@ class Pagina(BaseHTTPRequestHandler):
                 return self.responder(arq.read_bytes(), "image/png")
             except Exception:
                 return self.responder({}, codigo=404)
-        if url.path in ("/perfil", "/perfil_previa"):
+        if url.path == "/musica":
+            q = parse_qs(url.query)
+            ident, chave = q.get("perfil", [""])[0], q.get("id", [""])[0]
+            arq = next((m["arquivo"] for m in perfis.biblioteca(ident, pasta_musicas())
+                        if m["id"] == chave), None)
+            return self.transmitir(arq) if arq else self.responder({}, codigo=404)
+        if url.path == "/perfil":
             ident = parse_qs(url.query).get("id", [""])[0]
             try:
-                if url.path == "/perfil":
-                    ident = perfis.pasta(ident).name
-                    return self.responder({**perfis.ler(ident), "biblioteca": ver_sons(
-                        perfis.sons_padrao(ident, pasta_musicas()), ident)})
-                jpg = camadas.exemplo(esteira.carregar_config(), perfis.ler(ident),
-                                      perfis.pasta(ident))
-                return self.responder(jpg, "image/jpeg")
+                ident = perfis.pasta(ident).name
+                return self.responder({**perfis.ler(ident), "biblioteca": ver_sons(
+                    perfis.sons_padrao(ident, pasta_musicas()), ident)})
             except Exception as e:
                 traceback.print_exc()
                 return self.responder({"erro": str(e)}, codigo=500)
@@ -765,6 +770,17 @@ class Pagina(BaseHTTPRequestHandler):
         if not trava.acquire(blocking=False):
             return self.responder({"erro": "Aguarde a tarefa atual terminar."}, codigo=409)
         situacao["erro"] = situacao["aviso"] = ""
+        if self.path == "/perfil_previa":  # testa o que está no formulário, sem salvar
+            try:
+                cfg = esteira.carregar_config()
+                perfil, pasta_do_perfil = perfis.rascunho(cfg, dados.get("id", ""),
+                                                          dados.get("perfil", {}))
+                return self.responder(camadas.exemplo(cfg, perfil, pasta_do_perfil), "image/jpeg")
+            except Exception as e:
+                traceback.print_exc()
+                return self.responder({"erro": str(e)}, codigo=400)
+            finally:
+                trava.release()
         if self.path == "/perfis":  # responde só o resultado, sem o estado inteiro
             try:
                 return self.responder({"id": acao_perfil(dados)})

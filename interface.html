@@ -87,6 +87,10 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
 .sons{width:100%;border-collapse:collapse;margin-bottom:12px}.sons th{font-size:12px;color:#999;font-weight:normal;text-align:left}
 .sons td,.sons th{padding:6px 8px;border-bottom:1px solid #2a2e37}.sons td:nth-child(2){width:100%;overflow-wrap:anywhere}.sons input[type=text]{width:100%}
 .linha_sons{display:flex;flex-wrap:wrap;gap:8px}
+.escolha_perfil{display:flex;gap:4px;padding-bottom:8px}.escolha_perfil select{flex:1;min-width:0}nav .escolha_perfil button{background:none}nav label{padding-bottom:0}
+#pergunta{position:fixed;inset:0;z-index:15;background:#000c;display:flex;align-items:center;justify-content:center}
+#pergunta div{background:#1f232b;border-radius:12px;padding:18px 22px;max-width:92vw}
+.nome_musica{display:flex;align-items:center;gap:8px}.nome_musica input{flex:1;min-width:0}button.tocar{width:30px;height:30px;padding:0;flex:none;border-radius:50%;font-size:11px}
 </style>
 <div id="inicio">
  <h1>Video Agent Suite</h1><div class="por">by guiandc</div>
@@ -96,7 +100,8 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
 </div>
 <div id="app" hidden>
 <nav id="menu"><button id="marca" title="Voltar à página inicial">Video Agent Suite</button>
- <label>Perfil<select id="perfil_projeto" title="Vale para a próxima thumbnail e para a descrição"></select></label>
+ <label for="perfil_projeto">Perfil</label>
+ <div class="escolha_perfil"><select id="perfil_projeto" title="Vale para a próxima thumbnail e para a descrição"></select><button class="chip so_icone" id="editar_perfil" title="Editar este perfil" aria-label="Editar este perfil"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg></button></div>
  <details id="versoes" hidden><summary title="Versões deste projeto"></summary><div></div></details>
  <button id="abrir_pasta" title="Abrir a pasta no explorador">
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"/></svg>
@@ -139,23 +144,25 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
 </main>
 </div>
 <div id="config" hidden><div class="caixa">
- <div class="linha"><button id="fechar_config" class="chip">‹ Voltar</button><select id="perfil_config"></select>
+ <div class="linha"><button id="fechar_config" class="chip so_icone" title="Voltar" aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><select id="perfil_config"></select>
   <button class="chip so_icone" id="novo_perfil" title="Novo perfil" aria-label="Novo perfil"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button class="chip so_icone" id="duplicar_perfil" title="Duplicar perfil" aria-label="Duplicar perfil"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></svg></button><button class="chip so_icone" id="excluir_perfil" title="Excluir perfil" aria-label="Excluir perfil"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button></div>
  <h2>Perfil</h2>
  <fieldset><label>Nome <input type="text" id="c_nome" maxlength="40"></label></fieldset>
  <h2>Thumbnail</h2>
  <small>Cada imagem ou texto da thumbnail é um elemento, com as próprias regras de aplicação.</small>
  <div id="c_elementos"></div>
- <div class="linha"><button class="chip" id="mais_imagem">+ Imagem</button><button class="chip" id="mais_texto">+ Texto</button></div>
+ <div class="linha"><button class="chip" id="mais_imagem">+ Imagem</button><button class="chip" id="mais_texto">+ Texto</button><button class="chip" id="testar_perfil">Testar thumbnail</button><span id="erro_teste" class="falha"></span></div>
+ <img id="previa_perfil" alt="Thumbnail de exemplo" hidden>
  <h2>Sons</h2>
- <small>Padrão dos projetos novos deste perfil. As mudanças são salvas na hora.</small>
+ <small>Padrão dos projetos novos deste perfil.</small>
  <div id="sons_perfil"></div>
  <div class="linha"><button class="chip" id="mais_musica">+ Músicas</button></div>
  <h2>Descrição do vídeo</h2>
  <fieldset><label>Texto fixo, colocado no fim de toda descrição<textarea id="c_texto_fixo" rows="5"></textarea></label></fieldset>
- <div class="linha"><button id="salvar_perfil">Salvar</button><button class="chip" id="testar_perfil">Salvar e testar a thumbnail</button><span id="erro_config"></span></div>
- <img id="previa_perfil" alt="Thumbnail de exemplo" hidden>
+ <div class="linha"><button id="salvar_perfil">Salvar</button><span id="erro_config"></span></div>
 </div></div>
+<div id="pergunta" hidden role="dialog" aria-modal="true"><div><p>Você fez alterações neste perfil e não salvou. Quer salvar?</p>
+ <button id="p_salvar">Salvar</button> <button class="chip" id="p_descartar">Não salvar</button> <button class="chip" id="p_ficar">Continuar editando</button></div></div>
 <div id="registro" hidden><div><button id="copiar_logs">Copiar</button> <button id="fechar_logs">Fechar</button></div><pre></pre></div>
 <div id="janela" hidden><video controls></video><button>Fechar</button></div>
 <script>
@@ -176,7 +183,7 @@ let escolha=null,idioma="pt",tela="arquivos",estado=null,rascunhos={},enviado=nu
 for(const k in telas){const b=document.createElement("button"),i=document.createElement("span");b.append(i,telas[k].nome);b.dataset.tela=k;b.onclick=()=>abrir(k);
  if(k=="arquivos"||k=="final"){const s=document.createElement("small");s.className="etapa";s.textContent=k=="final"?"2. Publicação":"1. Edição";menu.append(s)}
  menu.append(b)}
-function abrir(k){rascunhos[tela]=pedido.value;tela=k;pedido.value=rascunhos[k]||"";desenhado="";erro.textContent="";mostrar(estado)}
+function abrir(k){pararMusica();rascunhos[tela]=pedido.value;tela=k;pedido.value=rascunhos[k]||"";desenhado="";erro.textContent="";mostrar(estado)}
 
 async function enviar(url,dados){
  try{const r=await fetch(url,{method:"POST",headers:{"X-Esteira":"1"},body:JSON.stringify(dados)});const e=await r.json();
@@ -209,7 +216,7 @@ function mostrar(e){
  opcoes(perfil_projeto,e.perfis.map(p=>[p.id,p.nome]),e.perfil);perfil_projeto.disabled=!!e.ocupado;
  desenharAndamento(e);
  const dentro=e.videos.length>0;inicio.hidden=dentro;app.hidden=!dentro;
- if(!dentro){document.querySelectorAll("#aba_video details").forEach(d=>d.open=false);tela="arquivos";rascunhos={};enviado=null;partes={};pedido.value="";erro.textContent="";desenhado="";return}
+ if(!dentro){if(config.hidden&&tocando)pararMusica();document.querySelectorAll("#aba_video details").forEach(d=>d.open=false);tela="arquivos";rascunhos={};enviado=null;partes={};pedido.value="";erro.textContent="";desenhado="";return}
  if(e.erro){erro.textContent=e.erro;
   if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
  // só redesenha quando algo muda, para não atrapalhar quem está digitando
@@ -220,7 +227,7 @@ function mostrar(e){
   b.firstChild.className="icone "+s;b.disabled=travada(e,b.dataset.tela);
   b.title=b.disabled&&s!="rodando"?(["arquivos","sons","roteiro","video","relatorio","final"].includes(b.dataset.tela)?"Disponível depois do processamento":"Disponível depois de escolher o vídeo final"):{pendente:"Não iniciado",rodando:"Executando",feito:"Concluído"}[s]});
  aba_video.hidden=tela!="video";aba_sons.hidden=tela!="sons";
- parte("sons",[e.sons,e.projeto,!!e.ocupado],()=>{if(!e.sons)return;desenharSons(sons_video,e.sons,d=>enviar("/sons",d));
+ parte("sons",[e.sons,e.projeto,!!e.ocupado],()=>{if(!e.sons)return;desenharSons(sons_video,e.sons,d=>enviar("/sons",d),e.perfil);
   for(const c of sons_video.querySelectorAll("input,select"))c.disabled=!!e.ocupado});
  arquivos.hidden=tela!="arquivos";recarregar.hidden=!t.item;chat.hidden=!t.item||!!t.semchat;
  recarregar.title=t.item=="video"?"Montar o vídeo de novo":"Gerar outra versão";
@@ -306,8 +313,20 @@ function abaVideo(e){
   cortes.append(texto("p","Devolver um trecho regrava a timeline.fcpxml. Se o DaVinci já a importou, importe de novo. Ao montar de novo, os devolvidos continuam no vídeo e os revisados continuam como estão."));
   for(const c of l)cortes.append(cartao(c,e.pasta))});
 }
+// um tocador só: dar play numa música para a outra
+const audio=new Audio();let tocando="";
+function marcarTocando(){for(const b of document.querySelectorAll("button.tocar")){const sim=b.dataset.musica==tocando;
+ b.textContent=sim?"❚❚":"▶";b.title=sim?"Parar":"Ouvir";b.setAttribute("aria-label",b.title)}}
+function pararMusica(){tocando="";audio.pause();marcarTocando()}
+audio.onended=pararMusica;
+function botaoTocar(perfilId,id){
+ const b=document.createElement("button"),chave=perfilId+"|"+id;b.className="chip tocar";b.dataset.musica=chave;
+ b.textContent=tocando==chave?"❚❚":"▶";b.title=tocando==chave?"Parar":"Ouvir";b.setAttribute("aria-label",b.title);
+ b.onclick=async()=>{if(tocando==chave)return pararMusica();tocando=chave;audio.src=`/musica?perfil=${encodeURIComponent(perfilId)}&id=${encodeURIComponent(id)}`;marcarTocando();
+  try{await audio.play()}catch(erroAudio){if(erroAudio.name!="AbortError"){pararMusica();b.title="O navegador não tocou este arquivo"}}};
+ return b}
 // a mesma lista serve à aba Sons (este vídeo) e às Configurações (padrão do perfil)
-function desenharSons(caixa,s,mandar,extra){
+function desenharSons(caixa,s,mandar,idPerfil,extra){
  const vol=document.createElement("input"),valor=texto("b",s.volume),topo=document.createElement("label");
  vol.type="range";vol.min=0;vol.max=100;vol.value=s.volume;vol.oninput=()=>valor.textContent=vol.value;vol.onchange=()=>mandar({volume:Number(vol.value)});
  topo.className="volume";topo.append("Volume geral da música ",vol,valor);caixa.replaceChildren(topo);
@@ -320,18 +339,24 @@ function desenharSons(caixa,s,mandar,extra){
   const marca=campo=>{const c=document.createElement("input");c.type="checkbox";c.checked=m[campo];c.dataset.campo=campo;c.onchange=()=>mudar(campo,c.checked);return c};
   const sel=document.createElement("select");for(const [k,n] of Object.entries(s.momentos))sel.append(new Option(n,k));sel.value=m.momento;sel.onchange=()=>mudar("momento",sel.value);
   const [nome,fim]=extra?extra(m):[texto("span",m.nome),""];nome.title=m.origem;
-  linha("td",[marca("usar"),nome,sel,marca("repetir"),fim])}
+  const comPlay=document.createElement("div");comPlay.className="nome_musica";comPlay.append(botaoTocar(idPerfil,m.id),nome);
+  linha("td",[marca("usar"),comPlay,sel,marca("repetir"),fim])}
  caixa.append(t)}
 s_adicionar.onclick=()=>enviar("/sons",{op:"adicionar"});s_padrao.onclick=()=>enviar("/sons",{op:"salvar_padrao"});s_restaurar.onclick=()=>enviar("/sons",{op:"restaurar"});
+// no perfil, nada é gravado até o Salvar: as mudanças ficam na lista em memória
+let nomesNovos={};
 function sonsDoPerfil(){
- const gravar=async d=>{if(await postar({op:"sons",id:perfil.id,sons:d}))await carregarSons()};
- desenharSons(sons_perfil,perfil.biblioteca,gravar,m=>{
-  const n=document.createElement("input");n.type="text";n.value=m.nome;n.maxLength=40;n.onchange=()=>gravar({nomes:{[m.id]:n.value}});
-  let x="";if(m.propria){x=botao("Remover",async()=>{if(confirm(`Remover "${m.nome}" do perfil? O arquivo original não é apagado.`)&&await postar({op:"musica_remover",id:perfil.id,musica:m.id}))await carregarSons()});x.className="chip"}
+ const s=perfil.biblioteca;
+ const mudar=d=>{if("volume" in d)s.volume=d.volume;
+  for(const [id,c] of Object.entries(d.escolhas||{}))Object.assign(s.lista.find(m=>m.id==id),c);
+  sonsDoPerfil()};
+ desenharSons(sons_perfil,s,mudar,perfil.id,m=>{
+  const n=document.createElement("input");n.type="text";n.value=m.nome;n.maxLength=40;n.onchange=()=>{m.nome=nomesNovos[m.id]=n.value};
+  let x="";if(m.propria){x=botao("Remover",()=>{if(confirm(`Remover "${m.nome}" do perfil agora? O arquivo original não é apagado.`)){pararMusica();manterRascunho({op:"musica_remover",musica:m.id})}});x.className="chip"}
   return [n,x]})}
-// recarrega só as músicas, sem apagar o que está sendo digitado no resto do perfil
-async function carregarSons(){perfil.biblioteca=(await (await fetch("/perfil?id="+encodeURIComponent(perfil.id))).json()).biblioteca;sonsDoPerfil()}
-mais_musica.onclick=async()=>{if(await postar({op:"musica_add",id:perfil.id}))await carregarSons()};
+const sonsParaSalvar=()=>({volume:perfil.biblioteca.volume,nomes:nomesNovos,
+ escolhas:Object.fromEntries(perfil.biblioteca.lista.map(m=>[m.id,{usar:m.usar,momento:m.momento,repetir:m.repetir}]))});
+mais_musica.onclick=()=>manterRascunho({op:"musica_add"});
 function cartaoArquivo(v,ocupado){
  const d=document.createElement("div"),c=document.createElement("input"),q="?n="+encodeURIComponent(v.nome)+"&g="+(v.giro||0),nome=v.nome.split("/").pop();
  d.className="video"+(v.processado?" processado":"")+(v.incluido?"":" fora");c.type="checkbox";c.className="marca_video";c.checked=v.incluido;c.disabled=ocupado;
@@ -467,32 +492,57 @@ mais_imagem.onclick=()=>mexer({op:"arquivo"});mais_texto.onclick=()=>mexer({op:"
 async function carregarPerfil(id){perfil=await (await fetch("/perfil?id="+encodeURIComponent(id))).json();
  opcoes(perfil_config,estado.perfis.map(p=>[p.id,p.nome]),perfil.id);perfil_config.value=perfil.id;
  for(const k of simples)campo(k).value=perfil[k];
- c_elementos.replaceChildren(...perfil.elementos.map(cartaoElemento));sonsDoPerfil();excluir_perfil.disabled=perfil.id=="padrao"}
+ c_elementos.replaceChildren(...perfil.elementos.map(cartaoElemento));nomesNovos={};sonsDoPerfil();salvo=retrato();excluir_perfil.disabled=perfil.id=="padrao"}
 async function postar(dados){erro_config.textContent="";
  try{const r=await fetch("/perfis",{method:"POST",headers:{"X-Esteira":"1"},body:JSON.stringify(dados)}),j=await r.json();
   if(!r.ok){erro_config.textContent=j.erro||"Falhou";return null}await atualizar();return j.id}
  catch{erro_config.textContent="Sem resposta. A janela preta está aberta?";return null}}
-const salvar=()=>postar({op:"salvar",id:perfil.id,perfil:formulario()});
-// grava o que está no formulário antes, para o envio ou a remoção não perder o que foi digitado
-async function mexer(dados){if(!await salvar())return;const id=await postar({...dados,id:perfil.id});if(id)await carregarPerfil(id)}
-abrir_config.onclick=async()=>{erro_config.textContent="";previa_perfil.hidden=true;await carregarPerfil(estado.perfil);config.hidden=false};
-fechar_config.onclick=()=>config.hidden=true;
-perfil_config.onchange=()=>{previa_perfil.hidden=true;erro_config.textContent="";carregarPerfil(perfil_config.value)};
-async function novoPerfil(copiar){if(copiar&&!await salvar())return;const nome=prompt("Nome do perfil:");if(!nome)return;const id=await postar({op:"criar",nome,copiar,id:perfil.id});if(id){previa_perfil.hidden=true;await carregarPerfil(id)}}
+const salvar=()=>postar({op:"salvar",id:perfil.id,perfil:formulario(),sons:sonsParaSalvar()});
+let salvo="";
+const retrato=()=>JSON.stringify([formulario(),perfil.biblioteca.volume,perfil.biblioteca.lista.map(m=>[m.id,m.nome,m.usar,m.momento,m.repetir])]);
+// adicionar e remover arquivos valem na hora; o resto do formulário fica como está, sem salvar
+async function manterRascunho(dados){
+ const form=formulario(),sons=sonsParaSalvar(),id=await postar({...dados,id:perfil.id});if(!id)return;
+ const antigos=new Set(perfil.biblioteca.lista.map(m=>m.id));await carregarPerfil(id);
+ for(const k of simples)campo(k).value=form[k];
+ for(const e of form.elementos){const l=c_elementos.querySelector(`[data-id="${e.id}"]`);if(!l)continue;
+  for(const c of l.querySelectorAll("[data-c]"))if(c.dataset.c in e&&!(dados.op=="fonte_padrao"&&c.dataset.c=="arquivo"))c.value=e[c.dataset.c]}
+ perfil.biblioteca.volume=sons.volume;nomesNovos=sons.nomes;
+ for(const m of perfil.biblioteca.lista)if(antigos.has(m.id))Object.assign(m,sons.escolhas[m.id],m.id in sons.nomes?{nome:sons.nomes[m.id]}:{});
+ sonsDoPerfil()}
+const mexer=manterRascunho;
+// antes de sair do perfil com alterações: salvar, descartar ou continuar. -> pode sair?
+function podeSair(){
+ if(retrato()==salvo)return Promise.resolve(true);
+ return new Promise(resolver=>{pergunta.hidden=false;
+  const fim=v=>{pergunta.hidden=true;resolver(v)};
+  p_salvar.onclick=async()=>{pergunta.hidden=true;resolver(!!await salvarELer())};
+  p_descartar.onclick=()=>fim(true);p_ficar.onclick=()=>fim(false)})}
+function limparTeste(){previa_perfil.hidden=true;erro_teste.textContent="";erro_config.textContent=""}
+async function abrirConfig(){limparTeste();await carregarPerfil(estado.perfil);config.hidden=false;config.scrollTop=0}
+abrir_config.onclick=editar_perfil.onclick=abrirConfig;
+fechar_config.onclick=async()=>{if(await podeSair()){pararMusica();config.hidden=true}};
+perfil_config.onchange=async()=>{const novo=perfil_config.value;if(!await podeSair()){perfil_config.value=perfil.id;return}
+ pararMusica();limparTeste();await carregarPerfil(novo)};
+async function novoPerfil(copiar){if(!await podeSair())return;const nome=prompt("Nome do perfil:");if(!nome)return;const id=await postar({op:"criar",nome,copiar,id:perfil.id});if(id){pararMusica();limparTeste();await carregarPerfil(id)}}
 novo_perfil.onclick=()=>novoPerfil(false);duplicar_perfil.onclick=()=>novoPerfil(true);
 excluir_perfil.onclick=async()=>{if(!confirm(`Excluir o perfil "${perfil.nome}"? A fonte e os elementos dele são apagados.`))return;
- const id=await postar({op:"excluir",id:perfil.id});if(id){previa_perfil.hidden=true;await carregarPerfil(id)}};
+ const id=await postar({op:"excluir",id:perfil.id});if(id){pararMusica();limparTeste();await carregarPerfil(id)}};
 // grava e pede a leitura das orientações; se a IA falhar, mostra o motivo e o ⟳
 async function salvarELer(){const id=await salvar();if(!id)return null;
- erro_config.textContent="Lendo as regras...";salvar_perfil.disabled=testar_perfil.disabled=true;
- const lido=await postar({op:"interpretar",id});salvar_perfil.disabled=testar_perfil.disabled=false;
+ erro_config.textContent="Lendo as regras...";salvar_perfil.disabled=true;
+ const lido=await postar({op:"interpretar",id});salvar_perfil.disabled=false;
  const motivo=erro_config.textContent;await carregarPerfil(id);
  if(!lido){erro_config.textContent=motivo+" ";const b=botao("⟳",salvarELer);b.className="chip";erro_config.append(b);return null}
  erro_config.textContent="Salvo.";return id}
 salvar_perfil.onclick=salvarELer;
-testar_perfil.onclick=async()=>{const id=await salvarELer();if(!id)return;
- previa_perfil.onerror=()=>{previa_perfil.hidden=true;erro_config.textContent="Não consegui gerar o exemplo. Veja os logs."};
- previa_perfil.onload=()=>{previa_perfil.hidden=false;previa_perfil.scrollIntoView()};previa_perfil.src="/perfil_previa?id="+encodeURIComponent(id)+"&t="+Date.now()};
+testar_perfil.onclick=async()=>{erro_teste.textContent="Gerando o exemplo...";testar_perfil.disabled=true;
+ try{const r=await fetch("/perfil_previa",{method:"POST",headers:{"X-Esteira":"1"},body:JSON.stringify({id:perfil.id,perfil:formulario()})});
+  if(!r.ok){previa_perfil.hidden=true;erro_teste.textContent=(await r.json()).erro||"Falhou";return}
+  URL.revokeObjectURL(previa_perfil.src);previa_perfil.onload=()=>{previa_perfil.hidden=false;previa_perfil.scrollIntoView({block:"nearest"})};
+  previa_perfil.src=URL.createObjectURL(await r.blob());erro_teste.textContent=""}
+ catch{erro_teste.textContent="Sem resposta. A janela preta está aberta?"}
+ finally{testar_perfil.disabled=false}};
 const tocador=janela.querySelector("video");
 // se o navegador não tocar o formato original (ex.: HEVC), pede uma cópia leve
 function assistir(src,reserva){tocador.onerror=()=>{if(reserva&&janela.hidden===false){tocador.src=reserva;reserva=null;tocador.play().catch(()=>{})}};tocador.src=src;janela.hidden=false;tocador.play().catch(()=>{})}

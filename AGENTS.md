@@ -60,7 +60,8 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
   do canal ou pessoais do dono.
 
 ## Estado atual (26/12/2026)
-- v1.18.0 (tela Sons e seletor de modo), testada só com IA e Whisper simulados.
+- v1.19.0 (play nas músicas, teste da thumbnail sem salvar, aviso de alterações não salvas), sobre a
+  v1.18.0 (tela Sons e seletor de modo); testadas só com IA e Whisper simulados.
 - v1.16.1 (regras por elemento; tela inteira e opacidade): falta o dono testar no Windows (janela
   de escolher arquivo) e ver se o Qwen entende as regras.
 - O dono confirmou: giro no arquivo, Cancelar, Copiar e decisões nos cortes ao montar de novo.
@@ -86,4 +87,6 @@ versões está no `CHANGELOG.md`.
   as regras mudam (`perfis.interpretar`), e o código aplica os valores guardados.
 - 26/12/2026: modos de edição ficam neste projeto; a ordem é história, competitivo e edit. O vlog não
   muda. Modo (como cortar) é separado da duração (full, short...).
+- 26/12/2026: nas Configurações, só o Salvar grava o formulário; adicionar, trocar e remover arquivo
+  valem na hora, sem salvar o resto.
 - 26/12/2026: som tem padrão no perfil e ajuste por vídeo (`.v-project`, cópia feita na criação).

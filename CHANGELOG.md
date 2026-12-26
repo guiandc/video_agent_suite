@@ -2,6 +2,12 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.19.0 (26/12/2026)
+- Configurações: "Testar thumbnail" fica na seção Thumbnail e testa o que está na tela, sem salvar. O único botão que salva é o Salvar, que agora vale também para os sons do perfil.
+- Ao sair do perfil com alterações não salvas, o programa pergunta se quer salvar.
+- Botão de play em cada música, na aba Sons e nas Configurações.
+- Voltar virou um ícone, e um lápis ao lado do seletor de perfil abre a edição dele.
+
 ## 1.18.0 (26/12/2026)
 - Seletor de modo na tela Arquivos, salvo no projeto. Por enquanto só Vlog está disponível; Gameplay história, Gameplay competitivo e Edit com música aparecem como "em breve".
 
