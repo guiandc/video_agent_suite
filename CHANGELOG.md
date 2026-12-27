@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.23.1 (27/12/2026)
+- Removido o ponto amarelo da aba Trilha; o ícone de não processado já indica a pendência. O ponto no ⟳ continua.
+
 ## 1.23.0 (27/12/2026)
 - Trilha: o botão virou o ⟳ do topo, como nas outras telas. No lugar dos textos, um ponto amarelo na aba e no ⟳ indica que a trilha falta ou precisa ser refeita.
 
