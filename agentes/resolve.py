@@ -49,6 +49,8 @@ def exportar(clipes, musicas, destino):
         el = ET.SubElement(spine, "asset-clip", ref=ref, name=Path(c["video"]).name,
                            offset=t(pos, fps), start=t(i["tc"] + ini, fps),
                            duration=t(fim - ini, fps), format="f1")
+        if i["canais"]:
+            el.set("audioRole", "dialogue")
         for seg, motivo in c["destaques"] + c.get("revisar", []):
             ET.SubElement(el, "marker", start=t(i["tc"] + round(seg * fps), fps),
                           duration=t(1, fps), value=motivo[:80])
@@ -57,14 +59,14 @@ def exportar(clipes, musicas, destino):
         pos += fim - ini
     seq.set("duration", t(pos, fps))
 
-    # músicas: clipes conectados ao primeiro corte, em trilha abaixo do vídeo
+    # músicas: clipes conectados ao primeiro corte, numa faixa de áudio própria, abaixo do vídeo
     for m in musicas:
         el, inicio_primeiro = primeiro
         dur = round((m["inicio"] + m["dur"]) * fps) - round(m["inicio"] * fps)
         ref = asset(str(m["arquivo"]), dur, 0, False, 2, 48000)
         clipe = ET.Element("asset-clip", ref=ref, name=m["nome"], lane="-1",
                            offset=t(inicio_primeiro + round(m["inicio"] * fps), fps),
-                           start="0s", duration=t(dur, fps))
+                           start="0s", duration=t(dur, fps), audioRole="music")
         # no FCPXML, clipes conectados vêm antes dos marcadores
         marcadores = el.findall("marker")
         indice = list(el).index(marcadores[0]) if marcadores else len(el)

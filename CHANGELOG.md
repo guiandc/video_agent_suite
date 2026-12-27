@@ -2,6 +2,11 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.21.0 (27/12/2026)
+- A trilha é processada à parte, pelo botão da tela Sons, sobre os cortes prontos. Processar o vídeo não coloca mais música.
+- A tela avisa quando os cortes ou as músicas mudam depois da trilha.
+- Na linha do tempo, o áudio das gravações e o das músicas saem marcados como faixas diferentes (diálogo e música).
+
 ## 1.20.0 (27/12/2026)
 - Thumbnail: cadeado ao lado da linha do tempo. Fechado, o ⟳ mantém a imagem e troca só os textos.
 

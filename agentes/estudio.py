@@ -52,13 +52,12 @@ def ultimo_projeto(videos):
     return None
 
 
-def gerar_video(videos, pedido="", sons=None, anterior=None, progresso=None, alvo_seg=None,
+def gerar_video(videos, pedido="", anterior=None, progresso=None, alvo_seg=None,
                 tipo="full", projeto=""):
     cfg = esteira.carregar_config()
     if progresso:
         cfg["progresso"] = progresso
     cfg["alvo_seg"] = alvo_seg
-    cfg["sons"] = sons
     videos = [str(Path(v).resolve()) for v in videos]
     origem = esteira.raiz(videos)
     # o projeto continua: pedidos e histórico da thumbnail passam para a versão nova.
@@ -83,7 +82,6 @@ def gerar_video(videos, pedido="", sons=None, anterior=None, progresso=None, alv
                   duracao=sum(c["fim"] - c["ini"] for c in clipes))
     # sem alvo, vale o tamanho real; com alvo, a estimativa feita antes de encurtar
     estado["duracao_auto"] = cfg.get("duracao_auto", 0) if alvo_seg else estado["duracao"]
-    estado["aviso_musica"] = cfg.get("aviso_musica", "")
     salvar(pasta, estado)
     return pasta
 

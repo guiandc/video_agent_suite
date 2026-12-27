@@ -189,13 +189,17 @@ def aplicar(cfg, clipes, sons, pasta):
             trechos.append({"momento": momento, "inicio": parte["t"]})
     faixas, silencios = preencher(trechos, grupos, total)
     alvo, medidas, saida = alvo_lufs(cfg, sons["volume"]), {}, []
+    # nome novo a cada vez: uma linha do tempo já importada continua com as músicas dela
+    vez = 1
+    while any(caminhos.musicas(pasta).glob(f"trilha{vez}_*.wav")):
+        vez += 1
     for i, t in enumerate(faixas):
         m, dur = t["musica"], t["dur"]
         if m["id"] not in medidas:
             medidas[m["id"]] = loudness(cfg, m["arquivo"])
         ganho = 0 if medidas[m["id"]] is None else alvo - medidas[m["id"]]
         fade = min(2, dur / 3)
-        wav = caminhos.musicas(pasta, True) / f"musica_{i + 1:02d}.wav"
+        wav = caminhos.musicas(pasta, True) / f"trilha{vez}_{i + 1:02d}.wav"
         rodar([cfg["ffmpeg"], "-y", *(["-stream_loop", "-1"] if m["repetir"] else []),
                "-i", m["arquivo"], "-t", f"{dur:.3f}", "-vn", "-af",
                f"volume={ganho:.2f}dB,alimiter=limit=0.5:level=false,"

@@ -122,7 +122,8 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
    <div id="grade"></div>
   </div>
   <div id="aba_sons">
-   <p><small>Vale só para este vídeo, no próximo processamento.</small></p>
+   <p><small>Vale só para este vídeo. A trilha é processada à parte e não mexe nos cortes.</small></p>
+   <div class="acoes"><button id="s_processar"></button><span id="s_situacao"></span></div>
    <div id="sons_video"></div>
    <div class="linha_sons"><button class="chip" id="s_adicionar">+ Músicas</button><button class="chip" id="s_padrao">Salvar como padrão do perfil</button><button class="chip" id="s_restaurar">Voltar ao padrão</button></div>
   </div>
@@ -221,13 +222,15 @@ function mostrar(e){
  if(e.erro){erro.textContent=e.erro;
   if(enviado&&!e.ocupado){rascunhos[enviado.onde]=enviado.t;if(tela==enviado.onde&&!pedido.value)pedido.value=enviado.t;enviado=null}}
  // só redesenha quando algo muda, para não atrapalhar quem está digitando
- const chave=JSON.stringify([tela,e.cadeado,e.modo,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.legendas,idioma,e.final,e.arquivos,e.raiz,e.tempo,e.versoes,e.ocupado]);
+ const chave=JSON.stringify([tela,e.trilha,e.sons,e.cadeado,e.modo,e.pasta,e.itens,e.pedidos,e.roteiro,e.relatorio,e.videos,e.cortes,e.projeto,e.incompleta,e.ignorados,e.etapas,e.thumb_data,e.legendas,idioma,e.final,e.arquivos,e.raiz,e.tempo,e.versoes,e.ocupado]);
  if(chave==desenhado)return;desenhado=chave;
  titulo_tela.textContent=t.nome;
  menu.querySelectorAll("[data-tela]").forEach(b=>{b.classList.toggle("ativo",b.dataset.tela==tela);const s=e.etapas[b.dataset.tela];
   b.firstChild.className="icone "+s;b.disabled=travada(e,b.dataset.tela);
   b.title=b.disabled&&s!="rodando"?(["arquivos","sons","roteiro","video","relatorio","final"].includes(b.dataset.tela)?"Disponível depois do processamento":"Disponível depois de escolher o vídeo final"):{pendente:"Não iniciado",rodando:"Executando",feito:"Concluído"}[s]});
  aba_video.hidden=tela!="video";aba_sons.hidden=tela!="sons";
+ s_processar.textContent=e.trilha=="sem"||!e.trilha?"Processar trilha":"Refazer trilha";
+ s_situacao.textContent={"":"Processe o vídeo primeiro, na tela Arquivos.",sem:"Este vídeo ainda está sem trilha.",feita:"Trilha em dia.",velha:"Os cortes ou as músicas mudaram: refaça a trilha."}[e.trilha];
  parte("sons",[e.sons,e.projeto,!!e.ocupado],()=>{if(!e.sons)return;desenharSons(sons_video,e.sons,d=>enviar("/sons",d),e.perfil);
   for(const c of sons_video.querySelectorAll("input,select"))c.disabled=!!e.ocupado});
  arquivos.hidden=tela!="arquivos";recarregar.hidden=!t.item;chat.hidden=!t.item||!!t.semchat;
@@ -269,7 +272,7 @@ function mostrar(e){
   x.onclick=()=>enviar("/remover",{tipo:t.item,indice:n});b.append(s,x);historico.append(b)});
  historico.scrollTop=historico.scrollHeight;
  document.querySelectorAll("main button:not(#parar):not(.copiar)").forEach(b=>b.disabled=!!e.ocupado);
- davinci.disabled=!!e.ocupado||!e.pasta;marca.disabled=!!e.ocupado;
+ davinci.disabled=!!e.ocupado||!e.pasta;s_processar.disabled=!!e.ocupado||!e.trilha;marca.disabled=!!e.ocupado;
 }
 // fica fora do redesenho geral: o relógio anda a cada atualização
 function desenharAndamento(e){
@@ -344,7 +347,7 @@ function desenharSons(caixa,s,mandar,idPerfil,extra){
   const comPlay=document.createElement("div");comPlay.className="nome_musica";comPlay.append(botaoTocar(idPerfil,m.id),nome);
   linha("td",[marca("usar"),comPlay,sel,marca("repetir"),fim])}
  caixa.append(t)}
-s_adicionar.onclick=()=>enviar("/sons",{op:"adicionar"});s_padrao.onclick=()=>enviar("/sons",{op:"salvar_padrao"});s_restaurar.onclick=()=>enviar("/sons",{op:"restaurar"});
+s_processar.onclick=()=>pedir("trilha","");s_adicionar.onclick=()=>enviar("/sons",{op:"adicionar"});s_padrao.onclick=()=>enviar("/sons",{op:"salvar_padrao"});s_restaurar.onclick=()=>enviar("/sons",{op:"restaurar"});
 // no perfil, nada é gravado até o Salvar: as mudanças ficam na lista em memória
 let nomesNovos={};
 function sonsDoPerfil(){

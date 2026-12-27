@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
 from agentes import cortes, davinci, estudio, projeto, registro, tempo, versoes
-from agentes import andamento, caminhos, camadas, giro, legendas, modos, musica, perfis
+from agentes import andamento, caminhos, camadas, giro, legendas, modos, musica, perfis, trilha
 from agentes.comum import info_video, rodar
 
 AQUI = Path(__file__).resolve().parent
@@ -175,16 +175,22 @@ def executar(dados):
             alvo = projeto.alvo(situacao["projeto"])
             alvo = alvo * 60 if alvo and alvo * 60 < total_selecionado() else None
             situacao["pasta"] = estudio.gerar_video(
-                situacao["videos"], pedido, para_montar(), situacao["pasta"],
+                situacao["videos"], pedido, situacao["pasta"],
                 lambda e: situacao.update(etapa=e), alvo,
                 projeto.tipo(situacao["projeto"]) if alvo else "full", situacao["projeto"].name)
             anotar()
-            situacao["aviso"] = estudio.carregar(situacao["pasta"]).get("aviso_musica", "")
         if acao in ("video", "tudo", "tempo"):
             andamento.passo()
             situacao["ocupado"] = "Calculando a duração recomendada..."
             situacao["etapa"] = "tempo"
             sugerir_tempos(situacao["pasta"])
+        if acao == "trilha":
+            andamento.passo("Montando a trilha")
+            situacao["ocupado"] = "Montando a trilha..."
+            situacao["etapa"] = "trilha"
+            cfg = {**esteira.carregar_config(), "cache": AQUI / "cache"}
+            situacao["aviso"] = trilha.processar(cfg, situacao["pasta"], para_montar()) \
+                or "Trilha pronta. No DaVinci, importe a linha do tempo de novo."
         if acao == "publicar":
             andamento.passo("transcrevendo", [dados["video"]])
             situacao["ocupado"] = "Transcrevendo o vídeo final (pode demorar)..."
@@ -394,13 +400,17 @@ def ignorado(consulta):
     return situacao["raiz"] / nome
 
 
+def ver_trilha(pasta):
+    return trilha.situacao(pasta, para_montar()) if pasta and situacao["videos"] else ""
+
+
 def etapas(estado):
     """Estado de cada tarefa do menu: pendente, rodando ou feito."""
     agora, pasta = situacao["etapa"], situacao["pasta"]
     pronto = bool(estado) and not incompleta()
     res = {"arquivos": "feito" if situacao["videos"] else "pendente"}
-    res["sons"] = "feito" if situacao["videos"] and \
-        any(e["usar"] for e in sons_do_video()["escolhas"].values()) else "pendente"
+    res["sons"] = "rodando" if agora == "trilha" else \
+        "feito" if ver_trilha(pasta) == "feita" else "pendente"
     for nome in ("roteiro", "video", "relatorio"):
         res[nome] = "feito" if pronto and (nome == "video" or caminhos.arq(pasta, f"{nome}.md").exists()) \
             else "pendente"
@@ -604,7 +614,7 @@ def ver_estado():
             "thumb_data": data_thumb(pasta, estado), "legendas": ver_legendas(pasta), "arquivos": arquivos(),
             "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "versoes": ver_versoes(), "tempo": ver_tempo(pasta, estado),
             "perfis": perfis.listar(), "cadeado": projeto.cadeado(situacao["projeto"]),
-            "modo": modo_atual(), "modos": [[k, n, pronto] for k, (n, pronto) in modos.MODOS.items()],
+            "trilha": ver_trilha(pasta), "modo": modo_atual(), "modos": [[k, n, pronto] for k, (n, pronto) in modos.MODOS.items()],
             "perfil": perfil_atual(),
             "sons": ver_sons(sons_do_video(), perfil_atual()) if situacao["videos"] else None,
             "ocupado": ocupado, "andamento": agora, "aviso": aviso, "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
