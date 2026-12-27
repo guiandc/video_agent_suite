@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.23.0 (27/12/2026)
+- Trilha: o botão virou o ⟳ do topo, como nas outras telas. No lugar dos textos, um ponto amarelo na aba e no ⟳ indica que a trilha falta ou precisa ser refeita.
+
 ## 1.22.0 (27/12/2026)
 - A aba Sons agora se chama Trilha, fica depois de Vídeo e abre só com o vídeo processado. Ela também tem o botão "Abrir no DaVinci".
 

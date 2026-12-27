@@ -92,6 +92,8 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
 #pergunta div{background:#1f232b;border-radius:12px;padding:18px 22px;max-width:92vw}
 .nome_musica{display:flex;align-items:center;gap:8px}.nome_musica input{flex:1;min-width:0}button.tocar{width:30px;height:30px;padding:0;flex:none;border-radius:50%;font-size:11px}
 .linha_tempo{display:flex;align-items:center;gap:8px}.linha_tempo #barra{flex:1}button.chip#cadeado{flex:none;padding:7px}button.chip#cadeado.fechado{background:#2c3a63;border-color:#4f7cff}
+.revisar{position:relative}.revisar::after{content:"";width:9px;height:9px;border-radius:50%;background:#ffd24d}
+nav button.revisar::after{margin-left:auto}#recarregar.revisar::after{position:absolute;top:-3px;right:-3px}
 </style>
 <div id="inicio">
  <h1>Video Agent Suite</h1><div class="por">by guiandc</div>
@@ -123,7 +125,7 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
   </div>
   <div id="aba_sons">
    <p><small>Vale só para este vídeo. A trilha é processada à parte e não mexe nos cortes.</small></p>
-   <div class="acoes"><button id="s_processar"></button><button class="chip" id="s_davinci">Abrir no DaVinci</button><span id="s_situacao"></span></div>
+   <button class="chip" id="s_davinci">Abrir no DaVinci</button>
    <div id="sons_video"></div>
    <div class="linha_sons"><button class="chip" id="s_adicionar">+ Músicas</button><button class="chip" id="s_padrao">Salvar como padrão do perfil</button><button class="chip" id="s_restaurar">Voltar ao padrão</button></div>
   </div>
@@ -196,7 +198,7 @@ async function conversar(){const t=pedido.value.trim(),onde=tela;if(!t||estado.o
  enviado={onde,t};if(await pedir(telas[onde].item,t)){if(tela==onde)pedido.value="";rascunhos[onde]=""}}
 mandar.onclick=conversar;
 pedido.onkeydown=e=>{if(e.key=="Enter"&&!e.shiftKey){e.preventDefault();conversar()}};
-recarregar.onclick=()=>{escolha=null;const i=telas[tela].item;
+recarregar.onclick=()=>{if(tela=="sons")return pedir("trilha","");escolha=null;const i=telas[tela].item;
  if(i=="video"&&estado.pasta&&!confirm("Montar o vídeo de novo? Pode demorar."))return;pedir(i,"")};
 
 // antes do primeiro processamento só Arquivos abre; a publicação espera o vídeo final
@@ -229,12 +231,16 @@ function mostrar(e){
   b.firstChild.className="icone "+s;b.disabled=travada(e,b.dataset.tela);
   b.title=b.disabled&&s!="rodando"?(["arquivos","roteiro","video","sons","relatorio","final"].includes(b.dataset.tela)?"Disponível depois do processamento":"Disponível depois de escolher o vídeo final"):{pendente:"Não iniciado",rodando:"Executando",feito:"Concluído"}[s]});
  aba_video.hidden=tela!="video";aba_sons.hidden=tela!="sons";
- s_processar.textContent=e.trilha=="sem"||!e.trilha?"Processar trilha":"Refazer trilha";
- s_situacao.textContent={"":"Esta versão não tem os cortes guardados: monte o vídeo de novo.",sem:"Este vídeo ainda está sem trilha.",feita:"Trilha em dia.",velha:"Os cortes ou as músicas mudaram: refaça a trilha."}[e.trilha];
  parte("sons",[e.sons,e.projeto,!!e.ocupado],()=>{if(!e.sons)return;desenharSons(sons_video,e.sons,d=>enviar("/sons",d),e.perfil);
   for(const c of sons_video.querySelectorAll("input,select"))c.disabled=!!e.ocupado});
- arquivos.hidden=tela!="arquivos";recarregar.hidden=!t.item;chat.hidden=!t.item||!!t.semchat;
- recarregar.title=t.item=="video"?"Montar o vídeo de novo":"Gerar outra versão";
+ arquivos.hidden=tela!="arquivos";recarregar.hidden=!t.item&&tela!="sons";chat.hidden=!t.item||!!t.semchat;
+ // ponto amarelo: a trilha falta ou ficou para trás dos cortes ou das músicas
+ const revisar={sem:"Este vídeo ainda está sem trilha",velha:"Os cortes ou as músicas mudaram: refaça a trilha"}[e.trilha]||"";
+ recarregar.classList.toggle("revisar",tela=="sons"&&!!revisar);
+ const itemTrilha=menu.querySelector("[data-tela=sons]");itemTrilha.classList.toggle("revisar",!!revisar&&!e.ocupado);
+ if(revisar&&!e.ocupado)itemTrilha.title=revisar;
+ recarregar.title=tela=="sons"?revisar||(e.trilha?"Refazer a trilha":"Monte o vídeo de novo para fazer a trilha"):t.item=="video"?"Montar o vídeo de novo":"Gerar outra versão";
+ recarregar.setAttribute("aria-label",recarregar.title);
  pedido.placeholder=t.dica||"";
  opcoes(modo,e.modos.map(([k,nome,pronto])=>[k,pronto?nome:nome+" (em breve)"]),e.modo);
  for(const o of modo.options)o.disabled=!e.modos.find(m=>m[0]==o.value)[2];modo.disabled=!!e.ocupado;
@@ -272,7 +278,7 @@ function mostrar(e){
   x.onclick=()=>enviar("/remover",{tipo:t.item,indice:n});b.append(s,x);historico.append(b)});
  historico.scrollTop=historico.scrollHeight;
  document.querySelectorAll("main button:not(#parar):not(.copiar)").forEach(b=>b.disabled=!!e.ocupado);
- davinci.disabled=s_davinci.disabled=!!e.ocupado||!e.pasta;s_processar.disabled=!!e.ocupado||!e.trilha;marca.disabled=!!e.ocupado;
+ davinci.disabled=s_davinci.disabled=!!e.ocupado||!e.pasta;if(tela=="sons")recarregar.disabled=!!e.ocupado||!e.trilha;marca.disabled=!!e.ocupado;
 }
 // fica fora do redesenho geral: o relógio anda a cada atualização
 function desenharAndamento(e){
@@ -347,7 +353,7 @@ function desenharSons(caixa,s,mandar,idPerfil,extra){
   const comPlay=document.createElement("div");comPlay.className="nome_musica";comPlay.append(botaoTocar(idPerfil,m.id),nome);
   linha("td",[marca("usar"),comPlay,sel,marca("repetir"),fim])}
  caixa.append(t)}
-s_processar.onclick=()=>pedir("trilha","");s_adicionar.onclick=()=>enviar("/sons",{op:"adicionar"});s_padrao.onclick=()=>enviar("/sons",{op:"salvar_padrao"});s_restaurar.onclick=()=>enviar("/sons",{op:"restaurar"});
+s_adicionar.onclick=()=>enviar("/sons",{op:"adicionar"});s_padrao.onclick=()=>enviar("/sons",{op:"salvar_padrao"});s_restaurar.onclick=()=>enviar("/sons",{op:"restaurar"});
 // no perfil, nada é gravado até o Salvar: as mudanças ficam na lista em memória
 let nomesNovos={};
 function sonsDoPerfil(){

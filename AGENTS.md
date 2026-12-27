@@ -60,7 +60,8 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
   do canal ou pessoais do dono.
 
 ## Estado atual (27/12/2026)
-- v1.22.0 (aba Trilha depois de Vídeo), sobre a v1.21.0 (trilha processada à parte) e a v1.20.0 (cadeado na thumbnail); testadas só com IA
+- v1.23.0 (⟳ e ponto amarelo na Trilha; o dono não quer dois botões "Abrir no DaVinci", falta
+  escolher como), sobre a v1.22.0 (aba Trilha depois de Vídeo), a v1.21.0 (trilha processada à parte) e a v1.20.0 (cadeado na thumbnail); testadas só com IA
   e Whisper simulados. Falta o dono ver no DaVinci se a música entra em faixa de áudio separada.
 - O dono aprovou a tela da v1.19.0 (testar thumbnail, salvar, play, voltar, lápis). Falta testar
   um vídeo real com a tela Sons (momento escolhido pelo Qwen e volume no DaVinci).
