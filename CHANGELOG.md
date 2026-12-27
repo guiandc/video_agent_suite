@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.20.0 (27/12/2026)
+- Thumbnail: cadeado ao lado da linha do tempo. Fechado, o ⟳ mantém a imagem e troca só os textos.
+
 ## 1.19.0 (26/12/2026)
 - Configurações: "Testar thumbnail" fica na seção Thumbnail e testa o que está na tela, sem salvar. O único botão que salva é o Salvar, que agora vale também para os sons do perfil.
 - Ao sair do perfil com alterações não salvas, o programa pergunta se quer salvar.

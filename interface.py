@@ -212,7 +212,8 @@ def executar(dados):
                         if not final:
                             raise RuntimeError("Não achei o vídeo final. Escolha-o de novo.")
                         momento = (str(final), max(0.0, float(momento)))
-                    estudio.gerar_thumbnail(situacao["pasta"], momento, situacao["perfil"])
+                    estudio.gerar_thumbnail(situacao["pasta"], momento, situacao["perfil"],
+                                             projeto.cadeado(situacao["projeto"]))
                 else:
                     estudio.gerar_texto(situacao["pasta"], item,
                                         "" if acao == "publicar" else pedido, situacao["perfil"])
@@ -602,7 +603,7 @@ def ver_estado():
             "incompleta": incompleta() and not ocupado,
             "thumb_data": data_thumb(pasta, estado), "legendas": ver_legendas(pasta), "arquivos": arquivos(),
             "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "versoes": ver_versoes(), "tempo": ver_tempo(pasta, estado),
-            "perfis": perfis.listar(),
+            "perfis": perfis.listar(), "cadeado": projeto.cadeado(situacao["projeto"]),
             "modo": modo_atual(), "modos": [[k, n, pronto] for k, (n, pronto) in modos.MODOS.items()],
             "perfil": perfil_atual(),
             "sons": ver_sons(sons_do_video(), perfil_atual()) if situacao["videos"] else None,
@@ -906,6 +907,13 @@ class Pagina(BaseHTTPRequestHandler):
         elif self.path == "/remover" and situacao["pasta"]:
             try:
                 estudio.remover_pedido(situacao["pasta"], dados["tipo"], int(dados["indice"]))
+            except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/cadeado" and situacao["projeto"]:
+            try:
+                projeto.travar(situacao["projeto"], dados.get("fechado"))
             except Exception as e:
                 situacao["erro"] = str(e)
             finally:

@@ -59,9 +59,10 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
   `*.v-project`, `perfis/`, músicas, logo, `estilo/estilo.json` ou `estilo/canal.txt`, nem informações
   do canal ou pessoais do dono.
 
-## Estado atual (26/12/2026)
-- v1.19.0 (play nas músicas, teste da thumbnail sem salvar, aviso de alterações não salvas), sobre a
-  v1.18.0 (tela Sons e seletor de modo); testadas só com IA e Whisper simulados.
+## Estado atual (27/12/2026)
+- v1.20.0 (cadeado no fundo da thumbnail), testada só com IA e Whisper simulados.
+- O dono aprovou a tela da v1.19.0 (testar thumbnail, salvar, play, voltar, lápis). Falta testar
+  um vídeo real com a tela Sons (momento escolhido pelo Qwen e volume no DaVinci).
 - v1.16.1 (regras por elemento; tela inteira e opacidade): falta o dono testar no Windows (janela
   de escolher arquivo) e ver se o Qwen entende as regras.
 - O dono confirmou: giro no arquivo, Cancelar, Copiar e decisões nos cortes ao montar de novo.

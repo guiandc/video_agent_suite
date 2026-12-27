@@ -218,15 +218,15 @@ def assunto(estado):
     return (f"TÍTULO: {titulo}\n" if titulo else "") + "VÍDEO:\n" + "\n".join(partes[::passo])[:4500]
 
 
-def gerar_thumbnail(pasta, momento=None, perfil=None):
+def gerar_thumbnail(pasta, momento=None, perfil=None, travar=False):
     """Sem momento: fundo e frase novos. Com (vídeo, segundos): o dono escolheu o quadro e a
-    frase atual é mantida. Cada geração tem número próprio, para nunca apagar o que foi
+    frase atual é mantida. Com travar (cadeado): mesmo fundo e frase nova. Cada geração tem número próprio, para nunca apagar o que foi
     editado no GIMP."""
     with tempfile.TemporaryDirectory() as temp:  # os quadros de trabalho somem no fim
-        _gerar_thumbnail(pasta, Path(temp), momento, perfil)
+        _gerar_thumbnail(pasta, Path(temp), momento, perfil, travar)
 
 
-def _gerar_thumbnail(pasta, temp, momento, perfil):
+def _gerar_thumbnail(pasta, temp, momento, perfil, travar):
     cfg, estado = esteira.carregar_config(), carregar(pasta)
     perfis.interpretar(cfg, perfil)  # só chama a IA se as orientações mudaram
     estilo, pasta_perfil = perfis.ler(perfil), perfis.pasta(perfil)
@@ -236,6 +236,9 @@ def _gerar_thumbnail(pasta, temp, momento, perfil):
     # thumbnails antigas guardavam uma frase só
     atuais = item.get("textos") or ({primeiro: item["texto"]} if item.get("texto") else {})
     frases = list(dict.fromkeys(frases + list(atuais.values())))
+    do_dono = momento is not None  # quadro escolhido na linha do tempo: mantém os textos
+    if travar and not do_dono and item:  # as de antes não guardavam o momento: é o último usado
+        momento = item.get("momento") or (estado.get("fundos_usados") or [None])[-1]
     if momento:
         usados = estado.get("fundos_usados", [])
         amostra = temp / "amostra.jpg"
@@ -265,7 +268,7 @@ def _gerar_thumbnail(pasta, temp, momento, perfil):
         textos = {}
         for e in (e for e in elementos if e["tipo"] == "texto"):
             # quadro escolhido pelo dono mantém os textos; o ⟳ gera outros
-            textos[e["id"]] = e["fixo"] or (momento and atuais.get(e["id"])) \
+            textos[e["id"]] = e["fixo"] or (do_dono and atuais.get(e["id"])) \
                 or camadas.criar_frase(cfg, e["regras"], sobre, frases + list(textos.values()))
         plano["textos"] = textos
         camadas.montar(cfg, estilo, plano, quadro, pasta_perfil, pasta, nome, elementos)
@@ -274,11 +277,12 @@ def _gerar_thumbnail(pasta, temp, momento, perfil):
         if not caminhos.antiga(pasta):
             shutil.rmtree(caminhos.camadas(pasta, nome), ignore_errors=True)
         raise
-    estado["fundos_usados"] = usados + [escolhido["momento"]]
+    estado["fundos_usados"] = [m for m in usados if list(m) != list(escolhido["momento"])] \
+        + [escolhido["momento"]]
     estado["fundos_vistos"] = (estado.get("fundos_vistos", []) + [escolhido["mini"]])[-40:]
     estado["frases_usadas"] = list(dict.fromkeys(frases + list(textos.values())))[-30:]
     estado["itens"]["thumbnail"] = {"numero": numero, "arquivo": nome + ".jpg",
-                                    "textos": textos,
+                                    "textos": textos, "momento": list(escolhido["momento"]),
                                     "layout": plano.get("layout")}
     salvar(pasta, estado)
 

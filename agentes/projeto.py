@@ -36,7 +36,7 @@ def gravar(raiz, videos, edicao=None, arq=None):
     if arq.exists():  # mantém o que já foi revisado
         antes = json.loads(arq.read_text(encoding="utf-8"))
         dados.update({k: antes[k] for k in ("revisados", "alvo", "tipo", "finais", "giros",
-                                              "perfil", "sons", "modo") if k in antes})
+                                              "perfil", "sons", "modo", "cadeado") if k in antes})
     escrever(arq, dados)
     return arq
 
@@ -157,6 +157,17 @@ def modo(arq):
 def anotar_modo(arq, ident):
     dados = json.loads(arq.read_text(encoding="utf-8"))
     dados["modo"] = ident
+    escrever(arq, dados)
+
+
+def cadeado(arq):
+    """Cadeado fechado: o ⟳ da thumbnail mantém o fundo."""
+    return bool(arq and arq.exists() and json.loads(arq.read_text(encoding="utf-8")).get("cadeado"))
+
+
+def travar(arq, fechado):
+    dados = json.loads(arq.read_text(encoding="utf-8"))
+    dados["cadeado"] = bool(fechado)
     escrever(arq, dados)
 
 
