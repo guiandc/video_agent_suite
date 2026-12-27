@@ -10,8 +10,30 @@ from agentes.comum import info_video
 AQUI = Path(__file__).resolve().parent
 
 
+# usado para criar o config.json na primeira vez
+CONFIG_INICIAL = {
+    "ffmpeg": 'ffmpeg',
+    "ffprobe": 'ffprobe',
+    "whisper_exe": 'C:/whisper/build/bin/Release/whisper-cli.exe',
+    "whisper_modelo": 'C:/whisper/models/ggml-large-v3-turbo.bin',
+    "idioma": 'pt',
+    "llm_url": 'http://localhost:1234/v1/chat/completions',
+    "llm_modelo": 'nome-do-modelo-no-lm-studio',
+    "usar_ia": True,
+    "folga_seg": 0.15,
+    "juntar_pausas_menores_que": 0.4,
+    "pasta_musicas": 'musicas',
+    "volume_musica_lufs": -32,
+    "fonte_thumb": 'C:/Windows/Fonts/impact.ttf',
+}
+
+
 def carregar_config():
-    return json.loads((AQUI / "config.json").read_text(encoding="utf-8"))
+    arq = AQUI / "config.json"
+    if not arq.is_file():
+        arq.write_text(json.dumps(CONFIG_INICIAL, indent=2, ensure_ascii=False) + "\n",
+                       encoding="utf-8")
+    return json.loads(arq.read_text(encoding="utf-8"))
 
 
 def nova_saida(origem, tipo="full"):

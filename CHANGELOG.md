@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.25.2 (27/12/2026)
+- Removido o `config.exemplo.json`. Se não existir `config.json`, o programa cria um com os valores iniciais. Um `config.json` existente não muda.
+
 ## 1.25.1 (27/12/2026)
 - Os valores iniciais de um perfil ficam no próprio programa. Removidos a pasta `estilo/` e a importação do estilo anterior aos perfis. Perfis já criados não mudam.
 

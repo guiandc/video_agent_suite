@@ -7,12 +7,8 @@ em `edicao/<versão>/`, com a linha do tempo para o DaVinci Resolve, o roteiro e
 Logo, textos da thumbnail, sons e texto fixo da descrição ficam em **Configurações**, por perfil.
 
 ## Antes de rodar
-Copie `config.exemplo.json` como `config.json` e ajuste os caminhos do whisper e os dados do
-LM Studio. Esse arquivo não vai para o GitHub.
-
-No PowerShell, dentro da pasta do projeto, **somente na primeira vez** (sobrescreve o que existir):
-
-    Copy-Item config.exemplo.json config.json
+Abra o `interface.bat` uma vez: se não houver `config.json`, ele é criado. Ajuste nele os caminhos
+do whisper e os dados do LM Studio. Esse arquivo não vai para o GitHub.
 
 Músicas livres de direitos podem ficar na pasta `musicas/` ou ser adicionadas pela tela.
 
