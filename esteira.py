@@ -1,10 +1,10 @@
-"""Orquestrador. Uso: python esteira.py video1.mp4 video2.mp4 ..."""
-import json, shutil, sys, tempfile
+"""Orquestrador: monta o vídeo a partir das gravações."""
+import json
 from pathlib import Path
 from agentes import fala as audio
-from agentes import organizador, transcritor, observador, cortador, roteirista, redator, musica, thumbnail, resolve
+from agentes import organizador, transcritor, observador, cortador, roteirista, resolve
 from agentes import cortes as montagem
-from agentes import andamento, caminhos, tempo, trilha, versoes
+from agentes import andamento, caminhos, tempo, versoes
 from agentes.comum import info_video
 
 AQUI = Path(__file__).resolve().parent
@@ -122,36 +122,3 @@ def montar_video(cfg, videos, pasta, fixos=()):
 
     caminhos.arq(pasta, "relatorio.md", True).write_text("\n".join(cab + relatorio), encoding="utf-8")
     return clipes
-
-
-def momentos_para_thumbnail(clipes):
-    momentos = [(c["video"], seg + 0.5) for c in clipes for seg, _ in c["destaques"]]
-    passo = max(1, len(clipes) // 6)
-    return momentos + [(c["video"], (c["ini"] + c["fim"]) / 2) for c in clipes[::passo]]
-
-
-def main(videos):
-    cfg = carregar_config()
-    try:
-        pasta = nova_saida(raiz(videos))
-        clipes = montar_video(cfg, videos, pasta)
-        cfg["cache"] = AQUI / "cache"
-        trilha.processar(cfg, pasta, {"volume": musica.VOLUME, "musicas": [  # pelo editar.bat
-            {"id": str(p), "nome": p.name, "arquivo": p, "momento": "auto", "repetir": True}
-            for p in musica.na_pasta(AQUI / cfg["pasta_musicas"])]})
-    except RuntimeError as e:
-        sys.exit(str(e))
-    print("Escrevendo título e descrição...")
-    titulo = redator.escrever(cfg, clipes, pasta, AQUI / "estilo" / "canal.txt")
-    print("Gerando thumbnails...")
-    with tempfile.TemporaryDirectory() as temp:  # os arquivos de trabalho somem no fim
-        thumbnail.gerar(cfg, momentos_para_thumbnail(clipes), titulo, AQUI / "estilo", Path(temp))
-        for arq in Path(temp).glob("thumbnail_*.jpg"):
-            shutil.copy(arq, caminhos.thumbs(pasta, True) / arq.name)
-    print(f"Pronto: {pasta}")
-
-
-if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        sys.exit(__doc__)
-    main(sys.argv[1:])

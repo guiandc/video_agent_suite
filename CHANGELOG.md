@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.25.0 (27/12/2026)
+- Removidos o `editar.bat` (edição por linha de comando), o gerador antigo de thumbnail, o texto antigo de título e descrição e os modelos `canal.exemplo.txt`, logo e seta. Tudo se faz pelo `interface.bat`.
+
 ## 1.24.1 (27/12/2026)
 - Limpeza de código sem uso (importações, uma lista e uma constante que ninguém lia). Nada muda no uso.
 
