@@ -123,7 +123,7 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
   </div>
   <div id="aba_sons">
    <p><small>Vale só para este vídeo. A trilha é processada à parte e não mexe nos cortes.</small></p>
-   <div class="acoes"><button id="s_processar"></button><span id="s_situacao"></span></div>
+   <div class="acoes"><button id="s_processar"></button><button class="chip" id="s_davinci">Abrir no DaVinci</button><span id="s_situacao"></span></div>
    <div id="sons_video"></div>
    <div class="linha_sons"><button class="chip" id="s_adicionar">+ Músicas</button><button class="chip" id="s_padrao">Salvar como padrão do perfil</button><button class="chip" id="s_restaurar">Voltar ao padrão</button></div>
   </div>
@@ -171,9 +171,9 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
 // item: o que é gerado e recebe os pedidos (o roteiro muda junto com o vídeo)
 const telas={
  arquivos:{nome:"Arquivos"},
- sons:{nome:"Sons"},
  roteiro:{nome:"Roteiro",item:"video",dica:"Ex.: comece pela montagem do PC (o vídeo é montado de novo)"},
  video:{nome:"Vídeo",item:"video",semchat:true},
+ sons:{nome:"Trilha"},
  relatorio:{nome:"Relatório"},
  final:{nome:"Vídeo final"},
  titulo:{nome:"Título",item:"titulo",dica:"Ex.: sem emoji"},
@@ -201,9 +201,9 @@ recarregar.onclick=()=>{escolha=null;const i=telas[tela].item;
 
 // antes do primeiro processamento só Arquivos abre; a publicação espera o vídeo final
 function travada(e,k){
- if(k=="arquivos"||k=="sons")return false;
+ if(k=="arquivos")return false;
  if(!e.pasta)return true;
- if(k=="video")return false;
+ if(k=="video"||k=="sons")return false;
  const tem=k=="roteiro"?e.roteiro:k=="relatorio"?e.relatorio:k=="legendas"?e.legendas.pt:e.itens[k];
  if(k=="roteiro"||k=="relatorio")return !!e.ocupado&&!tem;
  if(k=="final")return false;
@@ -227,10 +227,10 @@ function mostrar(e){
  titulo_tela.textContent=t.nome;
  menu.querySelectorAll("[data-tela]").forEach(b=>{b.classList.toggle("ativo",b.dataset.tela==tela);const s=e.etapas[b.dataset.tela];
   b.firstChild.className="icone "+s;b.disabled=travada(e,b.dataset.tela);
-  b.title=b.disabled&&s!="rodando"?(["arquivos","sons","roteiro","video","relatorio","final"].includes(b.dataset.tela)?"Disponível depois do processamento":"Disponível depois de escolher o vídeo final"):{pendente:"Não iniciado",rodando:"Executando",feito:"Concluído"}[s]});
+  b.title=b.disabled&&s!="rodando"?(["arquivos","roteiro","video","sons","relatorio","final"].includes(b.dataset.tela)?"Disponível depois do processamento":"Disponível depois de escolher o vídeo final"):{pendente:"Não iniciado",rodando:"Executando",feito:"Concluído"}[s]});
  aba_video.hidden=tela!="video";aba_sons.hidden=tela!="sons";
  s_processar.textContent=e.trilha=="sem"||!e.trilha?"Processar trilha":"Refazer trilha";
- s_situacao.textContent={"":"Processe o vídeo primeiro, na tela Arquivos.",sem:"Este vídeo ainda está sem trilha.",feita:"Trilha em dia.",velha:"Os cortes ou as músicas mudaram: refaça a trilha."}[e.trilha];
+ s_situacao.textContent={"":"Esta versão não tem os cortes guardados: monte o vídeo de novo.",sem:"Este vídeo ainda está sem trilha.",feita:"Trilha em dia.",velha:"Os cortes ou as músicas mudaram: refaça a trilha."}[e.trilha];
  parte("sons",[e.sons,e.projeto,!!e.ocupado],()=>{if(!e.sons)return;desenharSons(sons_video,e.sons,d=>enviar("/sons",d),e.perfil);
   for(const c of sons_video.querySelectorAll("input,select"))c.disabled=!!e.ocupado});
  arquivos.hidden=tela!="arquivos";recarregar.hidden=!t.item;chat.hidden=!t.item||!!t.semchat;
@@ -272,7 +272,7 @@ function mostrar(e){
   x.onclick=()=>enviar("/remover",{tipo:t.item,indice:n});b.append(s,x);historico.append(b)});
  historico.scrollTop=historico.scrollHeight;
  document.querySelectorAll("main button:not(#parar):not(.copiar)").forEach(b=>b.disabled=!!e.ocupado);
- davinci.disabled=!!e.ocupado||!e.pasta;s_processar.disabled=!!e.ocupado||!e.trilha;marca.disabled=!!e.ocupado;
+ davinci.disabled=s_davinci.disabled=!!e.ocupado||!e.pasta;s_processar.disabled=!!e.ocupado||!e.trilha;marca.disabled=!!e.ocupado;
 }
 // fica fora do redesenho geral: o relógio anda a cada atualização
 function desenharAndamento(e){
@@ -559,7 +559,7 @@ function assistir(src,reserva){tocador.onerror=()=>{if(reserva&&janela.hidden===
 function fechar(){tocador.onerror=null;janela.hidden=true;tocador.pause();tocador.removeAttribute("src")}
 janela.onclick=ev=>{if(ev.target!==tocador)fechar()};document.addEventListener("keydown",ev=>{if(ev.key=="Escape")fechar()});
 novo.onclick=()=>enviar("/videos",{});abrir_p.onclick=()=>enviar("/abrir",{});marca.onclick=()=>enviar("/fechar",{});
-davinci.onclick=abrirDavinci;
+davinci.onclick=s_davinci.onclick=abrirDavinci;
 const logs=registro.querySelector("pre");let relogio;
 async function atualizarLogs(){try{const t=(await (await fetch("/logs")).json()).texto;
  if(logs.textContent!==t){const noFim=logs.scrollTop+logs.clientHeight>=logs.scrollHeight-20||!logs.textContent;logs.textContent=t;if(noFim)logs.scrollTop=logs.scrollHeight}}catch{}}

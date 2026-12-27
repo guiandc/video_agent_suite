@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.22.0 (27/12/2026)
+- A aba Sons agora se chama Trilha, fica depois de Vídeo e abre só com o vídeo processado. Ela também tem o botão "Abrir no DaVinci".
+
 ## 1.21.0 (27/12/2026)
 - A trilha é processada à parte, pelo botão da tela Sons, sobre os cortes prontos. Processar o vídeo não coloca mais música.
 - A tela avisa quando os cortes ou as músicas mudam depois da trilha.
