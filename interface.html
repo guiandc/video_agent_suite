@@ -362,12 +362,12 @@ function sonsDoPerfil(){
   sonsDoPerfil()};
  desenharSons(sons_perfil,s,mudar,perfil.id,m=>{
   const n=document.createElement("input");n.type="text";n.value=m.nome;n.maxLength=40;n.onchange=()=>{m.nome=nomesNovos[m.id]=n.value};
-  let x="";if(m.propria){x=botao("Remover",()=>{if(confirm(`Remover "${m.nome}" do perfil agora? O arquivo original não é apagado.`)){pararMusica();manterRascunho({op:"musica_remover",musica:m.id})}});x.className="chip"}
+  let x="";if(m.propria){x=botao("Remover",()=>{if(confirm(`Remover "${m.nome}" do perfil agora? O arquivo original não é apagado.`)){pararMusica();mexer({op:"musica_remover",musica:m.id})}});x.className="chip"}
   const dados=document.createElement("div"),arq=texto("div","Arquivo: "+m.origem);dados.className="dados";arq.className="arquivo";dados.append(n,arq);
   return [dados,x]})}
 const sonsParaSalvar=()=>({volume:perfil.biblioteca.volume,nomes:nomesNovos,
  escolhas:Object.fromEntries(perfil.biblioteca.lista.map(m=>[m.id,{usar:m.usar,momento:m.momento,repetir:m.repetir}]))});
-mais_musica.onclick=()=>manterRascunho({op:"musica_add"});
+mais_musica.onclick=()=>mexer({op:"musica_add"});
 function cartaoArquivo(v,ocupado){
  const d=document.createElement("div"),c=document.createElement("input"),q="?n="+encodeURIComponent(v.nome)+"&g="+(v.giro||0),nome=v.nome.split("/").pop();
  d.className="video"+(v.processado?" processado":"")+(v.incluido?"":" fora");c.type="checkbox";c.className="marca_video";c.checked=v.incluido;c.disabled=ocupado;
@@ -517,7 +517,7 @@ const salvar=()=>postar({op:"salvar",id:perfil.id,perfil:formulario(),sons:sonsP
 let salvo="";
 const retrato=()=>JSON.stringify([formulario(),perfil.biblioteca.volume,perfil.biblioteca.lista.map(m=>[m.id,m.nome,m.usar,m.momento,m.repetir])]);
 // adicionar e remover arquivos valem na hora; o resto do formulário fica como está, sem salvar
-async function manterRascunho(dados){
+async function mexer(dados){
  const form=formulario(),sons=sonsParaSalvar(),id=await postar({...dados,id:perfil.id});if(!id)return;
  const antigos=new Set(perfil.biblioteca.lista.map(m=>m.id));await carregarPerfil(id);
  for(const k of simples)campo(k).value=form[k];
@@ -526,7 +526,6 @@ async function manterRascunho(dados){
  perfil.biblioteca.volume=sons.volume;nomesNovos=sons.nomes;
  for(const m of perfil.biblioteca.lista)if(antigos.has(m.id))Object.assign(m,sons.escolhas[m.id],m.id in sons.nomes?{nome:sons.nomes[m.id]}:{});
  sonsDoPerfil()}
-const mexer=manterRascunho;
 // antes de sair do perfil com alterações: salvar, descartar ou continuar. -> pode sair?
 function podeSair(){
  if(retrato()==salvo)return Promise.resolve(true);

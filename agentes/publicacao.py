@@ -1,6 +1,5 @@
 """Segunda etapa: tudo que depende do vídeo final exportado do DaVinci."""
 import json, re
-from pathlib import Path
 from . import transcritor
 from .comum import info_video, perguntar_ia
 from .redator import hora

@@ -18,7 +18,6 @@ SOM = {"usar": True, "momento": "auto", "repetir": True}
 TAMANHOS = {"pequeno": 200, "medio": 384, "grande": 640}
 TAMANHO_TEXTO = 195
 FORMATO = 2  # cada elemento (imagem ou texto) com as próprias regras
-FRASE = {"embaixo": "texto_embaixo", "em_cima": "texto_em_cima", "esquerda": "texto_a_esquerda"}
 
 
 def _exemplo():

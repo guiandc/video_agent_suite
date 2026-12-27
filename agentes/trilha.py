@@ -1,5 +1,4 @@
 """A trilha é processada à parte: usa os cortes prontos e não mexe no vídeo."""
-from pathlib import Path
 from . import andamento, caminhos, cortes, musica, resolve
 
 TITULO = "\n## Trilha\n"

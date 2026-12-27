@@ -1,5 +1,5 @@
 """Orquestrador. Uso: python esteira.py video1.mp4 video2.mp4 ..."""
-import json, shutil, sys, tempfile, time
+import json, shutil, sys, tempfile
 from pathlib import Path
 from agentes import fala as audio
 from agentes import organizador, transcritor, observador, cortador, roteirista, redator, musica, thumbnail, resolve
@@ -42,7 +42,7 @@ def montar_video(cfg, videos, pasta, fixos=()):
     pasta.mkdir(parents=True, exist_ok=True)
     cache.mkdir(exist_ok=True)
 
-    cortes, todos, relatorio = [], [], []
+    cortes, relatorio = [], []
     analises = []
     for n, video in enumerate(videos):
         print(f"Analisando {Path(video).name}...")
@@ -86,7 +86,6 @@ def montar_video(cfg, videos, pasta, fixos=()):
             novos[0]["ini"] = 0
         colar = bool(novos) and novos[-1].get("cola", False)
         novos = montagem.separar(novos, montagem.do_video(fixos, video))
-        todos += trechos
         relatorio.append(f"\n## {Path(video).name}\n")
         relatorio += [f'- {x["inicio"]:.1f}s **{x["acao"]}** ({x["motivo"]}): {x["texto"]}'
                       for x in trechos if x["acao"] != "manter" or x["motivo"]]

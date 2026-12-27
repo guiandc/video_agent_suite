@@ -3,7 +3,6 @@
 Só os 36 bytes da marcação de orientação mudam, no próprio arquivo: imagem e som não são
 tocados. A marcação antiga fica guardada no projeto, para desfazer."""
 import os, struct
-from pathlib import Path
 
 UM, W = 0x10000, 0x40000000
 
