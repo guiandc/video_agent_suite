@@ -363,7 +363,8 @@ function sonsDoPerfil(){
  desenharSons(sons_perfil,s,mudar,perfil.id,m=>{
   const n=document.createElement("input");n.type="text";n.value=m.nome;n.maxLength=40;n.onchange=()=>{m.nome=nomesNovos[m.id]=n.value};
   let x="";if(m.propria){x=botao("Remover",()=>{if(confirm(`Remover "${m.nome}" do perfil agora? O arquivo original não é apagado.`)){pararMusica();manterRascunho({op:"musica_remover",musica:m.id})}});x.className="chip"}
-  return [n,x]})}
+  const dados=document.createElement("div"),arq=texto("div","Arquivo: "+m.origem);dados.className="dados";arq.className="arquivo";dados.append(n,arq);
+  return [dados,x]})}
 const sonsParaSalvar=()=>({volume:perfil.biblioteca.volume,nomes:nomesNovos,
  escolhas:Object.fromEntries(perfil.biblioteca.lista.map(m=>[m.id,{usar:m.usar,momento:m.momento,repetir:m.repetir}]))});
 mais_musica.onclick=()=>manterRascunho({op:"musica_add"});

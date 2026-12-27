@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.24.0 (27/12/2026)
+- Configurações > Sons mostra o caminho do arquivo de cada música, como nos elementos da thumbnail.
+
 ## 1.23.1 (27/12/2026)
 - Removido o ponto amarelo da aba Trilha; o ícone de não processado já indica a pendência. O ponto no ⟳ continua.
 
