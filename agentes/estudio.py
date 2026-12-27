@@ -2,7 +2,7 @@
 import time, json, operator, shutil, tempfile
 from pathlib import Path
 import esteira
-from . import andamento, caminhos, camadas, cortes, publicacao, versoes
+from . import andamento, caminhos, camadas, cortes, perfis, publicacao, versoes
 from .projeto import escrever
 from .comum import perguntar_ia, rodar
 
@@ -52,7 +52,7 @@ def ultimo_projeto(videos):
     return None
 
 
-def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=None, alvo_seg=None,
+def gerar_video(videos, pedido="", anterior=None, progresso=None, alvo_seg=None,
                 tipo="full", projeto=""):
     cfg = esteira.carregar_config()
     if progresso:
@@ -72,8 +72,7 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     pasta = esteira.nova_saida(origem, tipo)
     cfg["pedido"] = "\n".join(estado["pedidos"].get("video", []))
     try:
-        clipes = esteira.montar_video(cfg, videos, pasta, com_musica,
-                                      cortes.decisoes(anterior))
+        clipes = esteira.montar_video(cfg, videos, pasta, cortes.decisoes(anterior))
     except andamento.Cancelado:  # a versão pela metade sai; o cache das análises fica
         shutil.rmtree(pasta, ignore_errors=True)
         raise
@@ -87,18 +86,16 @@ def gerar_video(videos, pedido="", com_musica=True, anterior=None, progresso=Non
     return pasta
 
 
-def descricao_completa(texto, capitulos):
+def descricao_completa(texto, capitulos, perfil):
     """Como vai para o YouTube: com os capítulos e o texto fixo do canal."""
     texto = publicacao.com_capitulos(texto, capitulos)
-    fixo = AQUI / "estilo" / "canal.txt"
-    if fixo.exists():
-        texto = f"{texto}\n\n{fixo.read_text(encoding='utf-8').strip()}".strip()
-    return texto
+    fixo = perfis.ler(perfil)["texto_fixo"]
+    return f"{texto}\n\n{fixo}".strip() if fixo else texto
 
 
-def gravar_texto(pasta, tipo, texto):
+def gravar_texto(pasta, tipo, texto, perfil):
     if tipo == "descricao":
-        texto = descricao_completa(texto, (carregar(pasta) or {}).get("capitulos"))
+        texto = descricao_completa(texto, (carregar(pasta) or {}).get("capitulos"), perfil)
     caminhos.arq(pasta, f"{tipo}.txt", True).write_text(texto, encoding="utf-8")
 
 
@@ -111,7 +108,7 @@ def resumo(estado):
     return "\n".join(c["fala"] or c["visao"] for c in estado["clipes"])[:9000]
 
 
-def gerar_texto(pasta, tipo, pedido=""):
+def gerar_texto(pasta, tipo, pedido="", perfil=None):
     cfg, estado = esteira.carregar_config(), carregar(pasta)
     if pedido:
         estado["pedidos"].setdefault(tipo, []).append(pedido)
@@ -129,12 +126,12 @@ def gerar_texto(pasta, tipo, pedido=""):
             raise RuntimeError("A IA não devolveu tags. Clique em ⟳ para tentar de novo.")
     estado["itens"][tipo] = texto
     salvar(pasta, estado)
-    gravar_texto(pasta, tipo, texto)
+    gravar_texto(pasta, tipo, texto, perfil)
     if tipo == "descricao" and estado.get("falas_finais") and not estado.get("capitulos"):
         estado["capitulos"] = publicacao.capitulos(cfg, estado["falas_finais"],
                                                    estado["duracao_final"])
         salvar(pasta, estado)
-        gravar_texto(pasta, tipo, texto)
+        gravar_texto(pasta, tipo, texto, perfil)
 
 
 def preparar_final(pasta, video):
@@ -219,28 +216,35 @@ def assunto(estado):
     return (f"TÍTULO: {titulo}\n" if titulo else "") + "VÍDEO:\n" + "\n".join(partes[::passo])[:4500]
 
 
-def gerar_thumbnail(pasta, momento=None):
+def gerar_thumbnail(pasta, momento=None, perfil=None, travar=False):
     """Sem momento: fundo e frase novos. Com (vídeo, segundos): o dono escolheu o quadro e a
-    frase atual é mantida. Cada geração tem número próprio, para nunca apagar o que foi
+    frase atual é mantida. Com travar (cadeado): mesmo fundo e frase nova. Cada geração tem número próprio, para nunca apagar o que foi
     editado no GIMP."""
     with tempfile.TemporaryDirectory() as temp:  # os quadros de trabalho somem no fim
-        _gerar_thumbnail(pasta, Path(temp), momento)
+        _gerar_thumbnail(pasta, Path(temp), momento, perfil, travar)
 
 
-def _gerar_thumbnail(pasta, temp, momento):
+def _gerar_thumbnail(pasta, temp, momento, perfil, travar):
     cfg, estado = esteira.carregar_config(), carregar(pasta)
-    estilo = json.loads((AQUI / "estilo" / "estilo.json").read_text(encoding="utf-8"))
+    perfis.interpretar(cfg, perfil)  # só chama a IA se as orientações mudaram
+    estilo, pasta_perfil = perfis.ler(perfil), perfis.pasta(perfil)
     item = estado["itens"].get("thumbnail") or {}
     frases = estado.get("frases_usadas", [])
+    primeiro = next((e["id"] for e in estilo["elementos"] if e["tipo"] == "texto"), None)
+    # thumbnails antigas guardavam uma frase só
+    atuais = item.get("textos") or ({primeiro: item["texto"]} if item.get("texto") else {})
+    frases = list(dict.fromkeys(frases + list(atuais.values())))
+    do_dono = momento is not None  # quadro escolhido na linha do tempo: mantém os textos
+    if travar and not do_dono and item:  # as de antes não guardavam o momento: é o último usado
+        momento = item.get("momento") or (estado.get("fundos_usados") or [None])[-1]
     if momento:
         usados = estado.get("fundos_usados", [])
         amostra = temp / "amostra.jpg"
         if not extrair(cfg, *momento, amostra, ("-vf", "scale=768:-2")):
             raise RuntimeError("Não consegui extrair esse quadro. Escolha um pouco antes.")
         escolhido = {"momento": list(momento), "mini": medir(cfg, amostra)[2]}
-        plano = {"texto": item.get("texto"), "layout": item.get("layout")}
-        if not plano["texto"]:
-            plano["texto"] = camadas.criar_frase(cfg, estilo, assunto(estado), frases)
+        plano = {"layout": item.get("layout")}
+        sobre = assunto(estado)
     else:
         opcoes, usados = quadros_para_escolher(cfg, estado, temp)
         if not opcoes:
@@ -250,9 +254,6 @@ def _gerar_thumbnail(pasta, temp, momento):
         q = plano.get("quadro")
         escolhido = opcoes[q if isinstance(q, int) and 0 <= q < len(opcoes) else 0]
         print(f"Fundo escolhido em {escolhido['momento'][1]} s: {plano.get('motivo', '')}")
-        if item.get("texto") and item["texto"] not in frases:
-            frases = frases + [item["texto"]]
-        plano["texto"] = camadas.criar_frase(cfg, estilo, sobre, frases)
 
     numero = item.get("numero", 0) + 1
     while (caminhos.thumbs(pasta) / f"thumbnail_{numero}.jpg").exists():
@@ -261,17 +262,25 @@ def _gerar_thumbnail(pasta, temp, momento):
     quadro = temp / "escolhido.jpg"
     extrair(cfg, *escolhido["momento"], quadro)  # o escolhido, na resolução original
     try:
-        camadas.montar(cfg, estilo, plano, quadro, AQUI / "estilo", pasta, nome)
+        elementos = camadas.elementos_para(cfg, estilo, quadro, sobre)
+        textos = {}
+        for e in (e for e in elementos if e["tipo"] == "texto"):
+            # quadro escolhido pelo dono mantém os textos; o ⟳ gera outros
+            textos[e["id"]] = e["fixo"] or (do_dono and atuais.get(e["id"])) \
+                or camadas.criar_frase(cfg, e["regras"], sobre, frases + list(textos.values()))
+        plano["textos"] = textos
+        camadas.montar(cfg, estilo, plano, quadro, pasta_perfil, pasta, nome, elementos)
     except andamento.Cancelado:  # não deixa uma thumbnail pela metade
         (caminhos.thumbs(pasta) / f"{nome}.jpg").unlink(missing_ok=True)
         if not caminhos.antiga(pasta):
             shutil.rmtree(caminhos.camadas(pasta, nome), ignore_errors=True)
         raise
-    estado["fundos_usados"] = usados + [escolhido["momento"]]
+    estado["fundos_usados"] = [m for m in usados if list(m) != list(escolhido["momento"])] \
+        + [escolhido["momento"]]
     estado["fundos_vistos"] = (estado.get("fundos_vistos", []) + [escolhido["mini"]])[-40:]
-    estado["frases_usadas"] = list(dict.fromkeys(frases + [plano["texto"]]))[-30:]
+    estado["frases_usadas"] = list(dict.fromkeys(frases + list(textos.values())))[-30:]
     estado["itens"]["thumbnail"] = {"numero": numero, "arquivo": nome + ".jpg",
-                                    "texto": plano["texto"],
+                                    "textos": textos, "momento": list(escolhido["momento"]),
                                     "layout": plano.get("layout")}
     salvar(pasta, estado)
 

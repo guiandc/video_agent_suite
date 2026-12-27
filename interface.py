@@ -5,14 +5,15 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import esteira
 from agentes import cortes, davinci, estudio, projeto, registro, tempo, versoes
-from agentes import andamento, caminhos, giro, legendas
+from agentes import andamento, caminhos, camadas, giro, legendas, modos, musica, perfis, trilha
 from agentes.comum import info_video, rodar
 
 AQUI = Path(__file__).resolve().parent
 PORTA = 8765
 trava = threading.Lock()
 situacao = {"ocupado": "", "erro": "", "pasta": None, "videos": [],
-            "raiz": None, "projeto": None, "etapa": "", "aviso": ""}
+            "raiz": None, "projeto": None, "etapa": "", "aviso": "", "perfil": None,
+            "sons": None, "modo": None}
 
 
 def escolher_videos():
@@ -43,15 +44,107 @@ def escolher_projeto():
     return subprocess.run([sys.executable, "-c", codigo], capture_output=True).stdout.decode("utf-8")
 
 
+def escolher_arquivo_do_perfil(fonte):
+    tipos = "[('Fontes','*.ttf *.otf')]" if fonte else "[('Imagens','*.png *.jpg *.jpeg')]"
+    codigo = ("import sys,tkinter as tk;from tkinter import filedialog as f;r=tk.Tk();"
+              "r.withdraw();r.attributes('-topmost',True);"
+              f"a=f.askopenfilename(title='Escolha o arquivo',filetypes={tipos});"
+              "sys.stdout.buffer.write(str(a or '').encode('utf-8'))")
+    saida = subprocess.run([sys.executable, "-c", codigo], capture_output=True).stdout.decode("utf-8")
+    return str(Path(saida.strip())) if saida.strip() else ""
+
+
+def escolher_musicas():
+    tipos = "[('Músicas','" + " ".join("*" + e for e in musica.EXTENSOES) + "')]"
+    codigo = ("import sys,tkinter as tk;from tkinter import filedialog as f;r=tk.Tk();"
+              "r.withdraw();r.attributes('-topmost',True);"
+              f"a=f.askopenfilenames(title='Escolha as músicas',filetypes={tipos});"
+              "sys.stdout.buffer.write('\\n'.join(a).encode('utf-8'))")
+    saida = subprocess.run([sys.executable, "-c", codigo], capture_output=True).stdout.decode("utf-8")
+    return [str(Path(v)) for v in saida.splitlines() if v]
+
+
+def pasta_musicas():
+    return AQUI / esteira.carregar_config().get("pasta_musicas", "musicas")
+
+
+def perfil_atual():
+    return perfis.pasta(situacao["perfil"] if situacao["videos"] else perfis.ultimo()).name
+
+
+def sons_do_video():
+    """O que vale para este vídeo: o guardado no projeto ou, antes disso, o padrão do perfil."""
+    return projeto.sons(situacao["projeto"]) or situacao["sons"] \
+        or perfis.sons_padrao(perfil_atual(), pasta_musicas())
+
+
+def guardar_sons(sons):
+    situacao["sons"] = sons
+    if situacao["projeto"]:
+        projeto.anotar_sons(situacao["projeto"], sons)
+
+
+def para_montar():
+    """Só as músicas marcadas, com o que o montador precisa."""
+    sons = sons_do_video()
+    marcadas = [{**m, **sons["escolhas"][m["id"]]}
+                for m in perfis.biblioteca(perfil_atual(), pasta_musicas())
+                if sons["escolhas"].get(m["id"], {}).get("usar")]
+    return {"volume": sons["volume"], "musicas": marcadas}
+
+
+def ver_sons(sons, ident):
+    """Lista para a tela. Música que não está nas escolhas (nova no perfil) vem desmarcada."""
+    return {"volume": sons["volume"], "lista": [
+        {"id": m["id"], "nome": m["nome"], "origem": m["origem"], "propria": m["propria"],
+         **sons["escolhas"].get(m["id"], {**perfis.SOM, "usar": False})}
+        for m in perfis.biblioteca(ident, pasta_musicas())], "momentos": musica.MOMENTOS}
+
+
+def mudar_sons(dados):
+    """Aba Sons: vale só para este vídeo, salvo ao pedir para virar o padrão."""
+    op = dados.get("op")
+    atual = sons_do_video()
+    if op == "adicionar":
+        for caminho in escolher_musicas():
+            chave = perfis.adicionar_musica(perfil_atual(), caminho)
+            atual = perfis.limpar_sons({"escolhas": {chave: {"usar": True}}}, atual)
+    elif op == "restaurar":
+        atual = perfis.sons_padrao(perfil_atual(), pasta_musicas())
+    else:
+        atual = perfis.limpar_sons(dados, atual)
+    guardar_sons(atual)
+    if op == "salvar_padrao":
+        perfis.salvar_sons(perfil_atual(), atual)
+        situacao["aviso"] = "Salvo como padrão do perfil."
+
+
+def modo_atual():
+    return projeto.modo(situacao["projeto"]) or situacao["modo"] or modos.PADRAO
+
+
+def mudar_modo(ident):
+    situacao["modo"] = modos.validar(ident)
+    if situacao["projeto"]:
+        projeto.anotar_modo(situacao["projeto"], ident)
+
+
 def anotar():
     """Grava o arquivo do projeto com o que está carregado."""
     situacao["projeto"] = projeto.gravar(situacao["raiz"], situacao["videos"],
                                          situacao["pasta"], situacao["projeto"])
+    projeto.anotar_perfil(situacao["projeto"], situacao["perfil"] or perfis.ultimo())
+    if not projeto.modo(situacao["projeto"]):
+        projeto.anotar_modo(situacao["projeto"], situacao["modo"] or modos.PADRAO)
+    if not projeto.sons(situacao["projeto"]):  # o projeto copia o padrão e não muda com ele
+        projeto.anotar_sons(situacao["projeto"], situacao["sons"] or perfis.sons_padrao(
+            projeto.perfil(situacao["projeto"]), pasta_musicas()))
 
 
 def abrir_projeto(arquivo):
     raiz, videos, edicao = projeto.ler(arquivo)
-    situacao.update(raiz=raiz, videos=videos, pasta=edicao, projeto=Path(arquivo))
+    situacao.update(raiz=raiz, videos=videos, pasta=edicao, projeto=Path(arquivo),
+                    perfil=projeto.perfil(Path(arquivo)), sons=None, modo=None)
     faltam = [Path(v).name for v in videos if not Path(v).is_file()]
     if faltam:
         situacao["erro"] = "Não achei estes vídeos: " + ", ".join(faltam)
@@ -75,13 +168,14 @@ def executar(dados):
             situacao["ocupado"] = "Montando o vídeo (pode demorar)..."
             situacao["etapa"] = "analise"
             anotar()  # antes de processar, para poder retomar se parar no meio
+            modos.validar(modo_atual())  # projeto de versão mais nova, com outro modo
             endireitar(situacao["videos"])
             if not situacao["pasta"]:  # a primeira passada é o pré-filtro, sem alvo
                 projeto.escolher_alvo(situacao["projeto"], None)
             alvo = projeto.alvo(situacao["projeto"])
             alvo = alvo * 60 if alvo and alvo * 60 < total_selecionado() else None
             situacao["pasta"] = estudio.gerar_video(
-                situacao["videos"], pedido, dados.get("musica", True), situacao["pasta"],
+                situacao["videos"], pedido, situacao["pasta"],
                 lambda e: situacao.update(etapa=e), alvo,
                 projeto.tipo(situacao["projeto"]) if alvo else "full", situacao["projeto"].name)
             anotar()
@@ -90,6 +184,13 @@ def executar(dados):
             situacao["ocupado"] = "Calculando a duração recomendada..."
             situacao["etapa"] = "tempo"
             sugerir_tempos(situacao["pasta"])
+        if acao == "trilha":
+            andamento.passo("Montando a trilha")
+            situacao["ocupado"] = "Montando a trilha..."
+            situacao["etapa"] = "trilha"
+            cfg = {**esteira.carregar_config(), "cache": AQUI / "cache"}
+            situacao["aviso"] = trilha.processar(cfg, situacao["pasta"], para_montar()) \
+                or "Trilha pronta. No DaVinci, importe a linha do tempo de novo."
         if acao == "publicar":
             andamento.passo("transcrevendo", [dados["video"]])
             situacao["ocupado"] = "Transcrevendo o vídeo final (pode demorar)..."
@@ -117,10 +218,11 @@ def executar(dados):
                         if not final:
                             raise RuntimeError("Não achei o vídeo final. Escolha-o de novo.")
                         momento = (str(final), max(0.0, float(momento)))
-                    estudio.gerar_thumbnail(situacao["pasta"], momento)
+                    estudio.gerar_thumbnail(situacao["pasta"], momento, situacao["perfil"],
+                                             projeto.cadeado(situacao["projeto"]))
                 else:
                     estudio.gerar_texto(situacao["pasta"], item,
-                                        "" if acao == "publicar" else pedido)
+                                        "" if acao == "publicar" else pedido, situacao["perfil"])
             except Exception as e:
                 traceback.print_exc()
                 falhas.append(f"{item}: {e}")
@@ -298,11 +400,17 @@ def ignorado(consulta):
     return situacao["raiz"] / nome
 
 
+def ver_trilha(pasta):
+    return trilha.situacao(pasta, para_montar()) if pasta and situacao["videos"] else ""
+
+
 def etapas(estado):
     """Estado de cada tarefa do menu: pendente, rodando ou feito."""
     agora, pasta = situacao["etapa"], situacao["pasta"]
     pronto = bool(estado) and not incompleta()
     res = {"arquivos": "feito" if situacao["videos"] else "pendente"}
+    res["sons"] = "rodando" if agora == "trilha" else \
+        "feito" if ver_trilha(pasta) == "feita" else "pendente"
     for nome in ("roteiro", "video", "relatorio"):
         res[nome] = "feito" if pronto and (nome == "video" or caminhos.arq(pasta, f"{nome}.md").exists()) \
             else "pendente"
@@ -382,7 +490,8 @@ def itens_da_tela(estado):
     """A descrição aparece como vai para o YouTube, para o Copiar levar tudo."""
     itens = dict(estado.get("itens", {}))
     if itens.get("descricao"):
-        itens["descricao"] = estudio.descricao_completa(itens["descricao"], estado.get("capitulos"))
+        itens["descricao"] = estudio.descricao_completa(itens["descricao"], estado.get("capitulos"),
+                                                        situacao["perfil"])
     return itens
 
 
@@ -435,6 +544,57 @@ def girar(nome, desfazer):
                    info, desfeito=False)
 
 
+def mudar_perfil(ident):
+    """Vale para o projeto aberto; os próximos projetos começam com o último escolhido."""
+    perfis.escolher(ident)
+    if not situacao["videos"]:
+        return
+    if perfis.pasta(ident).name != perfil_atual():  # as músicas são do perfil
+        situacao["sons"] = perfis.sons_padrao(ident, pasta_musicas())
+        if situacao["projeto"]:
+            projeto.anotar_sons(situacao["projeto"], situacao["sons"])
+    situacao["perfil"] = perfis.pasta(ident).name
+    if situacao["projeto"]:
+        anotar()
+    pasta = situacao["pasta"]
+    estado = estudio.carregar(pasta) if pasta else None
+    if estado and estado.get("itens", {}).get("descricao"):  # o texto fixo muda junto
+        estudio.gravar_texto(pasta, "descricao", estado["itens"]["descricao"], situacao["perfil"])
+
+
+def acao_perfil(dados):
+    """Tela de Configurações. -> perfil que a tela deve mostrar"""
+    op, ident = dados.get("op"), dados.get("id", "")
+    if op == "criar":
+        return perfis.criar(dados.get("nome", ""), ident if dados.get("copiar") else None)
+    if op == "excluir":
+        perfis.excluir(ident)
+        return perfis.PADRAO
+    if op == "salvar":
+        perfis.salvar(ident, dados.get("perfil", {}))
+        if "sons" in dados:
+            perfis.salvar_sons(ident, dados["sons"])
+    elif op == "interpretar":
+        perfis.interpretar(esteira.carregar_config(), ident)
+    elif op == "arquivo":  # imagem nova (sem elemento) ou troca do arquivo de um
+        if caminho := escolher_arquivo_do_perfil(dados.get("fonte")):
+            perfis.usar_arquivo(esteira.carregar_config(), ident, dados.get("elemento"), caminho)
+    elif op == "texto":
+        perfis.novo_texto(ident)
+    elif op == "fonte_padrao":
+        perfis.fonte_padrao(ident, dados.get("elemento"))
+    elif op == "remover":
+        perfis.remover(ident, dados.get("elemento"))
+    elif op == "musica_add":
+        for caminho in escolher_musicas():
+            perfis.adicionar_musica(ident, caminho)
+    elif op == "musica_remover":
+        perfis.remover_musica(ident, dados.get("musica"))
+    else:
+        raise RuntimeError("Ação desconhecida.")
+    return perfis.pasta(ident).name
+
+
 def video_final():
     estado = estudio.carregar(situacao["pasta"]) if situacao["pasta"] else None
     arq = Path(estado["final"]) if estado and estado.get("final") else None
@@ -453,6 +613,10 @@ def ver_estado():
             "incompleta": incompleta() and not ocupado,
             "thumb_data": data_thumb(pasta, estado), "legendas": ver_legendas(pasta), "arquivos": arquivos(),
             "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "versoes": ver_versoes(), "tempo": ver_tempo(pasta, estado),
+            "perfis": perfis.listar(), "cadeado": projeto.cadeado(situacao["projeto"]),
+            "trilha": ver_trilha(pasta), "modo": modo_atual(), "modos": [[k, n, pronto] for k, (n, pronto) in modos.MODOS.items()],
+            "perfil": perfil_atual(),
+            "sons": ver_sons(sons_do_video(), perfil_atual()) if situacao["videos"] else None,
             "ocupado": ocupado, "andamento": agora, "aviso": aviso, "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
             "xml": str(caminhos.arq(pasta, "timeline.fcpxml")) if pasta else "",
             "pasta": str(pasta or ""), "itens": itens_da_tela(estado),
@@ -462,6 +626,10 @@ def ver_estado():
             "pedidos": estado.get("pedidos", {}),
             "roteiro": roteiro.read_text(encoding="utf-8") if roteiro and roteiro.exists() else "",
             "relatorio": relatorio.read_text(encoding="utf-8") if relatorio and relatorio.exists() else ""}
+
+
+TIPOS_MIDIA = {".webm": "video/webm", ".mkv": "video/webm", ".mp3": "audio/mpeg",
+               ".wav": "audio/wav", ".flac": "audio/flac", ".m4a": "audio/mp4", ".ogg": "audio/ogg"}
 
 
 class Pagina(BaseHTTPRequestHandler):
@@ -497,8 +665,7 @@ class Pagina(BaseHTTPRequestHandler):
         ini = int(r[1]) if r else 0
         fim = min(int(r[2] or total - 1) if r else total - 1, total - 1)
         self.send_response(206 if r else 200)
-        self.send_header("Content-Type", "video/webm" if arq.suffix.lower() in (".webm", ".mkv")
-                         else "video/mp4")
+        self.send_header("Content-Type", TIPOS_MIDIA.get(arq.suffix.lower(), "video/mp4"))
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(fim - ini + 1))
         if r:
@@ -549,6 +716,29 @@ class Pagina(BaseHTTPRequestHandler):
             return self.responder({"texto": registro.ler()})
         if self.path == "/estado":
             return self.responder(ver_estado())
+        url = urlsplit(self.path)
+        if url.path == "/perfil_elemento":
+            q = parse_qs(url.query)
+            try:
+                arq = perfis.imagem_de(q.get("id", [""])[0], q.get("el", [""])[0])
+                return self.responder(arq.read_bytes(), "image/png")
+            except Exception:
+                return self.responder({}, codigo=404)
+        if url.path == "/musica":
+            q = parse_qs(url.query)
+            ident, chave = q.get("perfil", [""])[0], q.get("id", [""])[0]
+            arq = next((m["arquivo"] for m in perfis.biblioteca(ident, pasta_musicas())
+                        if m["id"] == chave), None)
+            return self.transmitir(arq) if arq else self.responder({}, codigo=404)
+        if url.path == "/perfil":
+            ident = parse_qs(url.query).get("id", [""])[0]
+            try:
+                ident = perfis.pasta(ident).name
+                return self.responder({**perfis.ler(ident), "biblioteca": ver_sons(
+                    perfis.sons_padrao(ident, pasta_musicas()), ident)})
+            except Exception as e:
+                traceback.print_exc()
+                return self.responder({"erro": str(e)}, codigo=500)
         if self.path.startswith("/imagem/") and situacao["pasta"]:
             arq = caminhos.thumbs(situacao["pasta"]) / Path(unquote(self.path.split("?")[0])).name
             if arq.suffix == ".jpg" and arq.exists():
@@ -581,20 +771,43 @@ class Pagina(BaseHTTPRequestHandler):
         # o cabeçalho X-Esteira impede que outros sites disparem ações
         if not self.local() or self.headers.get("X-Esteira") != "1":
             return self.responder({}, codigo=403)
-        dados = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        tamanho = int(self.headers.get("Content-Length", 0))
+        if tamanho > 1024 * 1024:
+            return self.responder({"erro": "Pedido grande demais."}, codigo=413)
+        dados = json.loads(self.rfile.read(tamanho) or b"{}")
         if self.path == "/cancelar":  # tem de passar mesmo com a tarefa ocupando a trava
             andamento.cancelar()
             return self.responder(ver_estado())
         if not trava.acquire(blocking=False):
             return self.responder({"erro": "Aguarde a tarefa atual terminar."}, codigo=409)
         situacao["erro"] = situacao["aviso"] = ""
+        if self.path == "/perfil_previa":  # testa o que está no formulário, sem salvar
+            try:
+                cfg = esteira.carregar_config()
+                perfil, pasta_do_perfil = perfis.rascunho(cfg, dados.get("id", ""),
+                                                          dados.get("perfil", {}))
+                return self.responder(camadas.exemplo(cfg, perfil, pasta_do_perfil), "image/jpeg")
+            except Exception as e:
+                traceback.print_exc()
+                return self.responder({"erro": str(e)}, codigo=400)
+            finally:
+                trava.release()
+        if self.path == "/perfis":  # responde só o resultado, sem o estado inteiro
+            try:
+                return self.responder({"id": acao_perfil(dados)})
+            except Exception as e:
+                traceback.print_exc()
+                return self.responder({"erro": str(e)}, codigo=400)
+            finally:
+                trava.release()
         if self.path == "/videos":
             try:
                 videos = escolher_videos()
                 if videos:
                     pasta = estudio.ultimo_projeto(videos)  # valida a seleção
                     raiz = esteira.raiz(videos)
-                    situacao.update(raiz=raiz, videos=videos, pasta=pasta,
+                    situacao.update(raiz=raiz, videos=videos, pasta=pasta, perfil=perfis.ultimo(),
+                                    sons=None, modo=None,
                                     projeto=projeto.achar(raiz, videos))
                     if situacao["projeto"]:
                         abrir_projeto(situacao["projeto"])
@@ -619,8 +832,7 @@ class Pagina(BaseHTTPRequestHandler):
             if novos:
                 situacao["videos"] = situacao["videos"] + novos
                 situacao["ocupado"] = "Começando..."
-                acao = {"acao": "video" if situacao["pasta"] else "tudo",
-                        "musica": dados.get("musica", True)}
+                acao = {"acao": "video" if situacao["pasta"] else "tudo"}
                 andamento.iniciar()
                 threading.Thread(target=executar, args=(acao,), daemon=True).start()
             else:
@@ -709,8 +921,37 @@ class Pagina(BaseHTTPRequestHandler):
                 situacao["erro"] = str(e)
             finally:
                 trava.release()
+        elif self.path == "/cadeado" and situacao["projeto"]:
+            try:
+                projeto.travar(situacao["projeto"], dados.get("fechado"))
+            except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/modo" and situacao["videos"]:
+            try:
+                mudar_modo(dados.get("modo"))
+            except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/sons" and situacao["videos"]:
+            try:
+                mudar_sons(dados)
+            except Exception as e:
+                traceback.print_exc()
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
+        elif self.path == "/perfil":
+            try:
+                mudar_perfil(dados["id"])
+            except Exception as e:
+                situacao["erro"] = str(e)
+            finally:
+                trava.release()
         elif self.path == "/fechar":
-            situacao.update(pasta=None, videos=[], raiz=None, projeto=None)
+            situacao.update(pasta=None, videos=[], raiz=None, projeto=None, perfil=None, sons=None, modo=None)
             trava.release()
         elif self.path in ("/cortes", "/revisado", "/davinci", "/gimp") and situacao["pasta"]:
             try:
@@ -742,6 +983,7 @@ class Pagina(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     registro.instalar()
+    perfis.garantir()  # uma vez só, antes de a tela pedir o estado em paralelo
     print(f"Video Agent Suite v{VERSAO}")
     servidor = ThreadingHTTPServer(("127.0.0.1", PORTA), Pagina)
     print(f"Interface em http://127.0.0.1:{PORTA} (feche esta janela para sair)")

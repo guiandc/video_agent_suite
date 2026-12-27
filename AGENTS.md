@@ -33,7 +33,7 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
 
 ## Fluxo
 - **Edição:** Arquivos (o dono escolhe arquivos, nunca pastas), Roteiro, Vídeo (cortes, duração,
-  Abrir no DaVinci), Relatório. O primeiro processamento é sempre automático (pré-filtro);
+  Abrir no DaVinci), Trilha, Relatório. O primeiro processamento é sempre automático (pré-filtro);
   depois ele escolhe a duração e reprocessa.
 - **Publicação:** parte do vídeo final exportado do DaVinci (MP4 H.264): Título, Descrição com
   capítulos, Tags, Legendas pt e en, Thumbnail (finalizada no GIMP).
@@ -43,29 +43,38 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
 - `agentes/`: estudio (cada item da tela), projeto (`.v-project`), versoes (full, hack, short,
   mid, long, custom), caminhos (pastas de cada versão), cortes, cortador, fala, tempo,
   roteirista, publicacao, legendas, camadas (thumbnail `.ora`), giro, andamento (progresso e
-  cancelar), registro (logs).
+  cancelar), registro (logs), perfis (identidade de cada canal, em `perfis/`), musica e trilha,
+  modos (modo de edição).
 
 ## Regras do dono
 - IA só onde é preciso julgamento; o resto é código. Sem mensalidades.
 - O editor enxerga o material inteiro antes de cortar. Takes repetidos: ficar com o mais fluido.
 - "ééé" longo: separar e marcar para revisão, sem remover.
-- Música escolhida pelas ondas sonoras, baixa e simples.
+- Música baixa e simples, igualada pelo volume percebido. Pela onda sonora; a IA só julga o
+  clima quando há músicas marcadas para momentos diferentes.
 - Vídeos sempre na horizontal: celular marcado como vertical é virado no próprio arquivo.
 - Falha da IA mostra o motivo e ⟳; nunca um número inventado no lugar.
 - Versões antigas de projeto continuam abrindo; não mover os arquivos delas.
 - O repositório é público: nunca versionar `config.json`, `cache/`, `saida/`, `logs/`,
-  `*.v-project`, músicas, logo, `estilo/estilo.json` ou `estilo/canal.txt`, nem informações
+  `*.v-project`, `perfis/`, músicas, logo, `estilo/estilo.json` ou `estilo/canal.txt`, nem informações
   do canal ou pessoais do dono.
 
-## Estado atual (26/12/2026)
-- v1.12.0 (decisões nos cortes mantidas ao montar de novo), testada só com IA e Whisper simulados.
-- v1.11.1: o dono processou os arquivos e gerou a thumbnail do vídeo final sem problemas. Falta
-  ele confirmar: giro no arquivo, Cancelar (se o LM Studio para de gerar), tags e botões Copiar.
+## Estado atual (27/12/2026)
+- v1.24.0 (caminho das músicas nas Configurações); na v1.23.1, ⟳ com ponto amarelo na Trilha ( o dono não quer dois botões "Abrir no DaVinci", falta
+  escolher como), sobre a v1.22.0 (aba Trilha depois de Vídeo), a v1.21.0 (trilha processada à parte) e a v1.20.0 (cadeado na thumbnail); testadas só com IA
+  e Whisper simulados. Falta o dono ver no DaVinci se a música entra em faixa de áudio separada.
+- O dono aprovou a tela da v1.19.0 (testar thumbnail, salvar, play, voltar, lápis). Falta testar
+  um vídeo real com a tela Sons (momento escolhido pelo Qwen e volume no DaVinci).
+- v1.16.1 (regras por elemento; tela inteira e opacidade): falta o dono testar no Windows (janela
+  de escolher arquivo) e ver se o Qwen entende as regras.
+- O dono confirmou: giro no arquivo, Cancelar, Copiar e decisões nos cortes ao montar de novo.
+  Falta confirmar: tags. Perfis: em ajuste conforme o uso dele.
 - Pendente, se o dono quiser: tempo personalizado em vídeos curtos (aceitar mm:ss).
 - Script do DaVinci não funcionou no teste dele (motivo desconhecido).
 
 ## Próximas ideias (não implementar sem pedido)
-Shorts verticais; marcar trechos para gameplay; lives. Ver também `IDEIAS.md`.
+Shorts verticais; marcar trechos para gameplay; lives; etiquetas (jogo, série, episódio); modo
+gameplay no mesmo repositório; identidade no vídeo (vinheta, marca-d'água). Ver também `IDEIAS.md`.
 
 ## Decisões
 Anote aqui, com data e uma linha, só o que ainda não está descrito acima. O histórico das
@@ -75,3 +84,14 @@ versões está no `CHANGELOG.md`.
   informa o progresso com `andamento.passo`. Sem previsão de término na tela.
 - 26/12/2026: ao montar de novo, devolvidos e revisados ficam como o dono decidiu (acima da IA e do
   tempo escolhido); devolvido não precisa ser revisado. Corte nem devolvido nem revisado: a IA decide.
+- 26/12/2026: identidade do canal fica no perfil (`perfis/<id>/perfil.json`), e o `.v-project` guarda o id.
+  Opção nova de estilo entra no perfil, não em `estilo/` (que só alimenta o Padrão e o `editar.bat`).
+- 26/12/2026: cada elemento da thumbnail (imagem ou texto) tem `regras` próprias; a IA lê um por vez, só quando
+  as regras mudam (`perfis.interpretar`), e o código aplica os valores guardados.
+- 26/12/2026: modos de edição ficam neste projeto; a ordem é história, competitivo e edit. O vlog não
+  muda. Modo (como cortar) é separado da duração (full, short...).
+- 26/12/2026: nas Configurações, só o Salvar grava o formulário; adicionar, trocar e remover arquivo
+  valem na hora, sem salvar o resto.
+- 27/12/2026: vídeo e trilha são processamentos separados (`agentes/trilha.py`); música sempre em faixa
+  própria (`lane="-1"`).
+- 26/12/2026: som tem padrão no perfil e ajuste por vídeo (`.v-project`, cópia feita na criação).

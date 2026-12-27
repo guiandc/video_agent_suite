@@ -4,7 +4,7 @@ from pathlib import Path
 from agentes import fala as audio
 from agentes import organizador, transcritor, observador, cortador, roteirista, redator, musica, thumbnail, resolve
 from agentes import cortes as montagem
-from agentes import andamento, caminhos, tempo, versoes
+from agentes import andamento, caminhos, tempo, trilha, versoes
 from agentes.comum import info_video
 
 AQUI = Path(__file__).resolve().parent
@@ -31,7 +31,7 @@ def raiz(videos):
     return pastas.pop()
 
 
-def montar_video(cfg, videos, pasta, com_musica=True, fixos=()):
+def montar_video(cfg, videos, pasta, fixos=()):
     """Gera as linhas do tempo, o roteiro e o relatório. Devolve os clipes na ordem final."""
     andamento.passo("Lendo as datas de gravação")
     videos = organizador.listar(cfg, videos)
@@ -115,17 +115,11 @@ def montar_video(cfg, videos, pasta, com_musica=True, fixos=()):
     if not clipes:
         raise RuntimeError("Nada para montar.")
     pos = sum(c["fim"] - c["ini"] for c in clipes)
-    musicas = []
-    if com_musica:
-        print("Escolhendo as músicas...")
-        andamento.passo("Escolhendo as músicas")
-        musicas = musica.aplicar(cfg, clipes, AQUI / cfg["pasta_musicas"], pasta)
     andamento.passo("Gravando a linha do tempo")
-    resolve.exportar(clipes, musicas, caminhos.arq(pasta, "timeline.fcpxml", True))
+    resolve.exportar(clipes, [], caminhos.arq(pasta, "timeline.fcpxml", True))
 
     cab = [f"# Relatório\n\nDuração final: {pos / 60:.1f} min, {len(clipes)} cortes"]
-    cab += [f'- música {m["nome"]} a partir de {m["inicio"]:.0f}s ({m["nivel"]})' for m in musicas]
-    montagem.escrever(pasta, {**m, "musicas": musicas})
+    montagem.escrever(pasta, {**m, "musicas": []})
 
     caminhos.arq(pasta, "relatorio.md", True).write_text("\n".join(cab + relatorio), encoding="utf-8")
     return clipes
@@ -142,6 +136,10 @@ def main(videos):
     try:
         pasta = nova_saida(raiz(videos))
         clipes = montar_video(cfg, videos, pasta)
+        cfg["cache"] = AQUI / "cache"
+        trilha.processar(cfg, pasta, {"volume": musica.VOLUME, "musicas": [  # pelo editar.bat
+            {"id": str(p), "nome": p.name, "arquivo": p, "momento": "auto", "repetir": True}
+            for p in musica.na_pasta(AQUI / cfg["pasta_musicas"])]})
     except RuntimeError as e:
         sys.exit(str(e))
     print("Escrevendo título e descrição...")

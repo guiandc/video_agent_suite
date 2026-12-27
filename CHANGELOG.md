@@ -2,6 +2,68 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.24.0 (27/12/2026)
+- Configurações > Sons mostra o caminho do arquivo de cada música, como nos elementos da thumbnail.
+
+## 1.23.1 (27/12/2026)
+- Removido o ponto amarelo da aba Trilha; o ícone de não processado já indica a pendência. O ponto no ⟳ continua.
+
+## 1.23.0 (27/12/2026)
+- Trilha: o botão virou o ⟳ do topo, como nas outras telas. No lugar dos textos, um ponto amarelo na aba e no ⟳ indica que a trilha falta ou precisa ser refeita.
+
+## 1.22.0 (27/12/2026)
+- A aba Sons agora se chama Trilha, fica depois de Vídeo e abre só com o vídeo processado. Ela também tem o botão "Abrir no DaVinci".
+
+## 1.21.0 (27/12/2026)
+- A trilha é processada à parte, pelo botão da tela Sons, sobre os cortes prontos. Processar o vídeo não coloca mais música.
+- A tela avisa quando os cortes ou as músicas mudam depois da trilha.
+- Na linha do tempo, o áudio das gravações e o das músicas saem marcados como faixas diferentes (diálogo e música).
+
+## 1.20.0 (27/12/2026)
+- Thumbnail: cadeado ao lado da linha do tempo. Fechado, o ⟳ mantém a imagem e troca só os textos.
+
+## 1.19.0 (26/12/2026)
+- Configurações: "Testar thumbnail" fica na seção Thumbnail e testa o que está na tela, sem salvar. O único botão que salva é o Salvar, que agora vale também para os sons do perfil.
+- Ao sair do perfil com alterações não salvas, o programa pergunta se quer salvar.
+- Botão de play em cada música, na aba Sons e nas Configurações.
+- Voltar virou um ícone, e um lápis ao lado do seletor de perfil abre a edição dele.
+
+## 1.18.0 (26/12/2026)
+- Seletor de modo na tela Arquivos, salvo no projeto. Por enquanto só Vlog está disponível; Gameplay história, Gameplay competitivo e Edit com música aparecem como "em breve".
+
+## 1.17.0 (26/12/2026)
+- Tela Sons: volume geral da música e, para cada uma, usar ou não, o momento (automático, tranquilo, animado, triste, tensão) e se pode repetir. Vale só para o vídeo.
+- Configurações > Sons: o padrão do perfil, que os projetos novos copiam. Dá para adicionar, renomear e remover músicas.
+- Todas as músicas são igualadas pelo volume percebido. A caixinha "com música" saiu: desmarque tudo para um vídeo sem trilha.
+
+## 1.16.1 (26/12/2026)
+- Corrigido o erro "posição que não existe (tela)" ao pedir um elemento na tela inteira.
+- A opacidade escrita nas regras (ex.: "50% de opacidade") agora é aplicada.
+
+## 1.16.0 (26/12/2026)
+- Cada elemento da thumbnail tem a própria caixa "Regras de aplicação", no lugar do texto único de orientações.
+- Textos viraram elementos: dá para ter vários, cada um com fonte, cores, tamanho e regras. Entre aspas sai exatamente igual.
+- Cada elemento mostra a miniatura e o caminho original do arquivo, escolhido pela janela do Windows.
+- A tabela "O que foi entendido" saiu; o erro de leitura aparece no próprio elemento.
+- Perfis anteriores são convertidos sozinhos.
+
+## 1.15.0 (26/12/2026)
+- Copiar virou um ícone no canto da própria caixa de texto.
+- Página inicial: sem o seletor de perfil; Configurações virou um botão de engrenagem. O perfil é escolhido dentro do projeto, e o próximo projeto começa com o último escolhido.
+- Configurações separadas em Perfil, Thumbnail e Descrição do vídeo; Novo, Duplicar e Excluir viraram ícones com explicação ao passar o mouse.
+- Corrigido o erro "posição que não existe": o programa entende outras formas que a IA usa (ex.: "superior direito", "direita", "vazio").
+
+## 1.14.0 (26/12/2026)
+- Perfil: a thumbnail é descrita num texto de orientações; a IA o lê ao salvar e mostra o que entendeu (posição, tamanho e quando usar).
+- A logo virou um elemento da lista. A fonte ganhou tamanho máximo. Contraste e saturação saíram da tela.
+
+## 1.13.0 (26/12/2026)
+- Perfis de canal: seletor e Configurações na página inicial, e troca de perfil dentro do projeto.
+- Cada perfil tem logo, fonte, cores, regras e posição da frase, contraste, saturação e texto fixo da descrição.
+- Elementos extras na thumbnail, com posição, tamanho e quando usar ("sempre" ou uma situação que a IA julga).
+- Botão Salvar e testar, que mostra uma thumbnail de exemplo sem usar a IA.
+- O estilo que já era usado vira o perfil Padrão.
+
 ## 1.12.0 (26/12/2026)
 - Ao montar o vídeo de novo, as decisões nos cortes são mantidas: os devolvidos continuam no vídeo e os revisados continuam dentro ou fora, como estavam.
 
