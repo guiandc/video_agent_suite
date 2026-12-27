@@ -60,7 +60,7 @@ Ryzen 7 7800X3D). Só Python padrão, FFmpeg, whisper.cpp (Vulkan) e LM Studio c
   do canal ou pessoais do dono.
 
 ## Estado atual (27/12/2026)
-- v1.25.0 (saíram o `editar.bat` e o que só ele usava); v1.24.1 (limpeza); v1.24.0 (caminho das músicas); na v1.23.1, ⟳ com ponto amarelo na Trilha ( o dono não quer dois botões "Abrir no DaVinci", falta
+- v1.25.1 (saiu a pasta `estilo/`); v1.25.0 (saíram o `editar.bat` e o que só ele usava); v1.24.1 (limpeza); v1.24.0 (caminho das músicas); na v1.23.1, ⟳ com ponto amarelo na Trilha ( o dono não quer dois botões "Abrir no DaVinci", falta
   escolher como), sobre a v1.22.0 (aba Trilha depois de Vídeo), a v1.21.0 (trilha processada à parte) e a v1.20.0 (cadeado na thumbnail); testadas só com IA
   e Whisper simulados. Falta o dono ver no DaVinci se a música entra em faixa de áudio separada.
 - O dono aprovou a tela da v1.19.0 (testar thumbnail, salvar, play, voltar, lápis). Falta testar
@@ -85,7 +85,7 @@ versões está no `CHANGELOG.md`.
 - 26/12/2026: ao montar de novo, devolvidos e revisados ficam como o dono decidiu (acima da IA e do
   tempo escolhido); devolvido não precisa ser revisado. Corte nem devolvido nem revisado: a IA decide.
 - 26/12/2026: identidade do canal fica no perfil (`perfis/<id>/perfil.json`), e o `.v-project` guarda o id.
-  Opção nova de estilo entra no perfil, não em `estilo/` (que só serve para criar perfis e importar o estilo antigo no Padrão).
+  Opção nova de estilo entra no perfil.
 - 26/12/2026: cada elemento da thumbnail (imagem ou texto) tem `regras` próprias; a IA lê um por vez, só quando
   as regras mudam (`perfis.interpretar`), e o código aplica os valores guardados.
 - 26/12/2026: modos de edição ficam neste projeto; a ordem é história, competitivo e edit. O vlog não
@@ -95,3 +95,5 @@ versões está no `CHANGELOG.md`.
 - 27/12/2026: vídeo e trilha são processamentos separados (`agentes/trilha.py`); música sempre em faixa
   própria (`lane="-1"`).
 - 26/12/2026: som tem padrão no perfil e ajuste por vídeo (`.v-project`, cópia feita na criação).
+- 27/12/2026: função substituída por outra é removida, sem manter a forma antiga (projetos antigos
+  continuam abrindo).

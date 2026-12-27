@@ -10,8 +10,6 @@ AQUI = Path(__file__).resolve().parent.parent
 PASTA = AQUI / "perfis"
 PADRAO = "padrao"
 POSICOES = [f"{v}_{h}" for v in ("cima", "meio", "baixo") for h in ("esquerda", "centro", "direita")]
-CORES = {"white": "#ffffff", "black": "#000000", "yellow": "#ffff00", "red": "#ff0000",
-         "green": "#008000", "blue": "#0000ff", "orange": "#ffa500", "cyan": "#00ffff"}
 LIMITE_ARQUIVO = 15 * 1024 * 1024
 LIMITE_MUSICA = 100 * 1024 * 1024
 SOM = {"usar": True, "momento": "auto", "repetir": True}
@@ -20,59 +18,30 @@ TAMANHO_TEXTO = 195
 FORMATO = 2  # cada elemento (imagem ou texto) com as próprias regras
 
 
-def _exemplo():
-    return json.loads((AQUI / "estilo" / "estilo.exemplo.json").read_text(encoding="utf-8"))
-
-
-def _novo(nome, estilo):
-    return {"nome": nome, "regras": estilo["regras"],
-            "cor_texto": _cor(estilo.get("cor_texto"), "#ffff00"),
-            "cor_borda": _cor(estilo.get("cor_borda"), "#000000"),
-            "espessura_borda": estilo.get("espessura_borda", 10),
-            "contraste": estilo.get("contraste", 1.1), "saturacao": estilo.get("saturacao", 1.3),
-            "layouts": estilo["layouts"], "posicao_texto": "",
-            "logo": {"posicao": "cima_direita", "largura": 240}, "elementos": [], "texto_fixo": ""}
+def _novo(nome):
+    """Valores de um perfil criado em branco."""
+    return {"nome": nome,
+            "regras": "Texto de 2 a 4 palavras, direto, fiel ao vídeo, sem repetir o título inteiro.",
+            "cor_texto": "#ffff00", "cor_borda": "#000000", "espessura_borda": 10,
+            "contraste": 1.1, "saturacao": 1.3,
+            "layouts": {"texto_embaixo": {"x": "(w-text_w)/2", "y": "h-text_h-50"},
+                        "texto_em_cima": {"x": "40", "y": "60"},
+                        "texto_a_esquerda": {"x": "50", "y": "(h-text_h)/2"}},
+            "posicao_texto": "", "logo": {"posicao": "cima_direita", "largura": 240},
+            "elementos": [], "texto_fixo": ""}
 
 
 def _cor(valor, reserva):
-    valor = CORES.get(str(valor).lower(), str(valor))
-    return valor if re.fullmatch(r"#[0-9a-fA-F]{6}", valor) else reserva
-
-
-def _posicao(x, y):
-    """Aproxima as contas do estilo.json antigo para uma das nove posições."""
-    h = "direita" if "W-w" in x and "/2" not in x else "centro" if "W-w" in x else "esquerda"
-    v = "meio" if "H-h" in y and "/2" in y else "baixo" if "H-h" in y else "cima"
-    return f"{v}_{h}"
+    return valor if re.fullmatch(r"#[0-9a-fA-F]{6}", str(valor)) else reserva
 
 
 def garantir():
-    """Na primeira vez, o perfil Padrão é uma cópia do estilo que já era usado."""
+    """O perfil Padrão sempre existe."""
     destino = PASTA / PADRAO
     if (destino / "perfil.json").is_file():
         return
     destino.mkdir(parents=True, exist_ok=True)
-    antigo = AQUI / "estilo"
-    estilo = _exemplo()
-    meu = antigo / "estilo.json"
-    if meu.is_file():
-        estilo.update(json.loads(meu.read_text(encoding="utf-8")))
-    perfil = _novo("Padrão", estilo)
-    if (antigo / "canal.txt").is_file():
-        perfil["texto_fixo"] = (antigo / "canal.txt").read_text(encoding="utf-8").strip()
-    if (antigo / "elementos" / "logo.png").is_file():
-        shutil.copy(antigo / "elementos" / "logo.png", destino / "logo.png")
-    for e in estilo.get("elementos", []):
-        origem = antigo / "elementos" / Path(e.get("arquivo", "")).name
-        if origem.name == "logo.png" or not origem.is_file():
-            continue
-        arq = f"el_{len(perfil['elementos']) + 1}.png"
-        shutil.copy(origem, destino / arq)
-        perfil["elementos"].append({
-            "arquivo": arq, "nome": origem.stem, "largura": e.get("largura", 250),
-            "posicao": _posicao(str(e.get("x", "")), str(e.get("y", ""))),
-            "quando": e.get("quando_usar", "sempre")})
-    escrever(destino / "perfil.json", perfil)
+    escrever(destino / "perfil.json", _novo("Padrão"))
 
 
 def pasta(ident):
@@ -306,7 +275,7 @@ def criar(nome, copiar_de=None):
         perfil["nome"] = nome
     else:
         (PASTA / ident).mkdir(parents=True)
-        perfil = _novo(nome, _exemplo())
+        perfil = _novo(nome)
     escrever(PASTA / ident / "perfil.json", perfil)
     return ident
 

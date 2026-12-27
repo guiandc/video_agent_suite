@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.25.1 (27/12/2026)
+- Os valores iniciais de um perfil ficam no próprio programa. Removidos a pasta `estilo/` e a importação do estilo anterior aos perfis. Perfis já criados não mudam.
+
 ## 1.25.0 (27/12/2026)
 - Removidos o `editar.bat` (edição por linha de comando), o gerador antigo de thumbnail, o texto antigo de título e descrição e os modelos `canal.exemplo.txt`, logo e seta. Tudo se faz pelo `interface.bat`.
 
