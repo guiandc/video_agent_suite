@@ -1,15 +1,19 @@
 import http.client, json, socket, subprocess
 from fractions import Fraction
+from pathlib import Path
 from urllib.parse import urlsplit
-from . import andamento
+from utils import progress
+
+RAIZ = Path(__file__).resolve().parents[2]
+USUARIO = RAIZ / "user"  # tudo o que é do dono: configuração, perfis, músicas, cache e logs
 
 
 def rodar(cmd, **kw):
-    andamento.verificar()
+    progress.verificar()
     with subprocess.Popen([str(c) for c in cmd], stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, **kw) as r:
         try:
-            with andamento.interrompivel(r.kill):
+            with progress.interrompivel(r.kill):
                 saida, erros = r.communicate()
         except BaseException:
             r.kill()
@@ -65,7 +69,7 @@ def enviar(url, corpo):
             except OSError:
                 pass
 
-        with andamento.interrompivel(desligar):
+        with progress.interrompivel(desligar):
             conexao.request("POST", u.path + (f"?{u.query}" if u.query else ""), corpo,
                             {"Content-Type": "application/json"})
             r = conexao.getresponse()

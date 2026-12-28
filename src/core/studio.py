@@ -1,12 +1,14 @@
 """Gera um item por vez para a interface e guarda os pedidos de ajuste."""
 import time, json, operator, shutil, tempfile
 from pathlib import Path
-import esteira
-from . import andamento, caminhos, camadas, cortes, perfis, publicacao, versoes
-from .projeto import escrever
-from .comum import perguntar_ia, rodar
+from functions import pipeline
+from utils import progress
+from core import paths, profiles, versions
+from agents import thumbnail, publisher
+from functions import cuts
+from core.project import escrever
+from utils.common import perguntar_ia, rodar, USUARIO
 
-AQUI = esteira.AQUI
 
 TEXTOS = {
     "titulo": "Escreva UM título de YouTube em português do Brasil, até 70 caracteres, fiel ao "
@@ -34,18 +36,18 @@ def limpar_tags(texto, limite=500):
 
 
 def carregar(pasta):
-    arq = caminhos.arq(pasta, "estado.json")
+    arq = paths.arq(pasta, "estado.json")
     return json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else None
 
 
 def salvar(pasta, estado):
-    escrever(caminhos.arq(pasta, "estado.json", True), estado)
+    escrever(paths.arq(pasta, "estado.json", True), estado)
 
 
 
 def ultimo_projeto(videos):
     """O projeto é o grupo de vídeos: a última edição feita com exatamente os mesmos."""
-    for pasta in versoes.pastas(esteira.raiz(videos)):
+    for pasta in versions.pastas(pipeline.raiz(videos)):
         estado = carregar(pasta)
         if estado and set(estado.get("videos", [])) == set(videos):
             return pasta
@@ -54,12 +56,12 @@ def ultimo_projeto(videos):
 
 def gerar_video(videos, pedido="", anterior=None, progresso=None, alvo_seg=None,
                 tipo="full", projeto=""):
-    cfg = esteira.carregar_config()
+    cfg = pipeline.carregar_config()
     if progresso:
         cfg["progresso"] = progresso
     cfg["alvo_seg"] = alvo_seg
     videos = [str(Path(v).resolve()) for v in videos]
-    origem = esteira.raiz(videos)
+    origem = pipeline.raiz(videos)
     # o projeto continua: pedidos e histórico da thumbnail passam para a versão nova.
     # Título, descrição, legendas e thumbnail dependem do vídeo final, que vai mudar.
     anterior = anterior or ultimo_projeto(videos)
@@ -69,11 +71,11 @@ def gerar_video(videos, pedido="", anterior=None, progresso=None, alvo_seg=None,
     estado["itens"] = {}
     if pedido:
         estado["pedidos"].setdefault("video", []).append(pedido)
-    pasta = esteira.nova_saida(origem, tipo)
+    pasta = pipeline.nova_saida(origem, tipo)
     cfg["pedido"] = "\n".join(estado["pedidos"].get("video", []))
     try:
-        clipes = esteira.montar_video(cfg, videos, pasta, cortes.decisoes(anterior))
-    except andamento.Cancelado:  # a versão pela metade sai; o cache das análises fica
+        clipes = pipeline.montar_video(cfg, videos, pasta, cuts.decisoes(anterior))
+    except progress.Cancelado:  # a versão pela metade sai; o cache das análises fica
         shutil.rmtree(pasta, ignore_errors=True)
         raise
     estado["clipes"] = [{k: c[k] for k in ("video", "ini", "fim", "fala", "visao", "destaques")}
@@ -88,15 +90,15 @@ def gerar_video(videos, pedido="", anterior=None, progresso=None, alvo_seg=None,
 
 def descricao_completa(texto, capitulos, perfil):
     """Como vai para o YouTube: com os capítulos e o texto fixo do canal."""
-    texto = publicacao.com_capitulos(texto, capitulos)
-    fixo = perfis.ler(perfil)["texto_fixo"]
+    texto = publisher.com_capitulos(texto, capitulos)
+    fixo = profiles.ler(perfil)["texto_fixo"]
     return f"{texto}\n\n{fixo}".strip() if fixo else texto
 
 
 def gravar_texto(pasta, tipo, texto, perfil):
     if tipo == "descricao":
         texto = descricao_completa(texto, (carregar(pasta) or {}).get("capitulos"), perfil)
-    caminhos.arq(pasta, f"{tipo}.txt", True).write_text(texto, encoding="utf-8")
+    paths.arq(pasta, f"{tipo}.txt", True).write_text(texto, encoding="utf-8")
 
 
 def resumo(estado):
@@ -109,7 +111,7 @@ def resumo(estado):
 
 
 def gerar_texto(pasta, tipo, pedido="", perfil=None):
-    cfg, estado = esteira.carregar_config(), carregar(pasta)
+    cfg, estado = pipeline.carregar_config(), carregar(pasta)
     if pedido:
         estado["pedidos"].setdefault(tipo, []).append(pedido)
     cfg["pedido"] = "\n".join(estado["pedidos"].get(tipo, []))
@@ -128,7 +130,7 @@ def gerar_texto(pasta, tipo, pedido="", perfil=None):
     salvar(pasta, estado)
     gravar_texto(pasta, tipo, texto, perfil)
     if tipo == "descricao" and estado.get("falas_finais") and not estado.get("capitulos"):
-        estado["capitulos"] = publicacao.capitulos(cfg, estado["falas_finais"],
+        estado["capitulos"] = publisher.capitulos(cfg, estado["falas_finais"],
                                                    estado["duracao_final"])
         salvar(pasta, estado)
         gravar_texto(pasta, tipo, texto, perfil)
@@ -136,8 +138,8 @@ def gerar_texto(pasta, tipo, pedido="", perfil=None):
 
 def preparar_final(pasta, video):
     """Transcreve o vídeo final. O que foi feito para outro arquivo deixa de valer."""
-    cfg, estado = esteira.carregar_config(), carregar(pasta)
-    falas, duracao = publicacao.transcrever(cfg, video, AQUI / "cache")
+    cfg, estado = pipeline.carregar_config(), carregar(pasta)
+    falas, duracao = publisher.transcrever(cfg, video, USUARIO / "cache")
     estado.update(final=str(video), falas_finais=falas, duracao_final=duracao, itens={})
     estado.pop("capitulos", None)
     salvar(pasta, estado)
@@ -225,9 +227,9 @@ def gerar_thumbnail(pasta, momento=None, perfil=None, travar=False):
 
 
 def _gerar_thumbnail(pasta, temp, momento, perfil, travar):
-    cfg, estado = esteira.carregar_config(), carregar(pasta)
-    perfis.interpretar(cfg, perfil)  # só chama a IA se as orientações mudaram
-    estilo, pasta_perfil = perfis.ler(perfil), perfis.pasta(perfil)
+    cfg, estado = pipeline.carregar_config(), carregar(pasta)
+    profiles.interpretar(cfg, perfil)  # só chama a IA se as orientações mudaram
+    estilo, pasta_perfil = profiles.ler(perfil), profiles.pasta(perfil)
     item = estado["itens"].get("thumbnail") or {}
     frases = estado.get("frases_usadas", [])
     primeiro = next((e["id"] for e in estilo["elementos"] if e["tipo"] == "texto"), None)
@@ -250,30 +252,30 @@ def _gerar_thumbnail(pasta, temp, momento, perfil, travar):
         if not opcoes:
             raise RuntimeError("Não consegui extrair quadros dos vídeos.")
         sobre = assunto(estado)
-        plano = camadas.escolher_quadro(cfg, estilo, [q["arq"] for q in opcoes], sobre)
+        plano = thumbnail.escolher_quadro(cfg, estilo, [q["arq"] for q in opcoes], sobre)
         q = plano.get("quadro")
         escolhido = opcoes[q if isinstance(q, int) and 0 <= q < len(opcoes) else 0]
         print(f"Fundo escolhido em {escolhido['momento'][1]} s: {plano.get('motivo', '')}")
 
     numero = item.get("numero", 0) + 1
-    while (caminhos.thumbs(pasta) / f"thumbnail_{numero}.jpg").exists():
+    while (paths.thumbs(pasta) / f"thumbnail_{numero}.jpg").exists():
         numero += 1
     nome = f"thumbnail_{numero}"
     quadro = temp / "escolhido.jpg"
     extrair(cfg, *escolhido["momento"], quadro)  # o escolhido, na resolução original
     try:
-        elementos = camadas.elementos_para(cfg, estilo, quadro, sobre)
+        elementos = thumbnail.elementos_para(cfg, estilo, quadro, sobre)
         textos = {}
         for e in (e for e in elementos if e["tipo"] == "texto"):
             # quadro escolhido pelo dono mantém os textos; o ⟳ gera outros
             textos[e["id"]] = e["fixo"] or (do_dono and atuais.get(e["id"])) \
-                or camadas.criar_frase(cfg, e["regras"], sobre, frases + list(textos.values()))
+                or thumbnail.criar_frase(cfg, e["regras"], sobre, frases + list(textos.values()))
         plano["textos"] = textos
-        camadas.montar(cfg, estilo, plano, quadro, pasta_perfil, pasta, nome, elementos)
-    except andamento.Cancelado:  # não deixa uma thumbnail pela metade
-        (caminhos.thumbs(pasta) / f"{nome}.jpg").unlink(missing_ok=True)
-        if not caminhos.antiga(pasta):
-            shutil.rmtree(caminhos.camadas(pasta, nome), ignore_errors=True)
+        thumbnail.montar(cfg, estilo, plano, quadro, pasta_perfil, pasta, nome, elementos)
+    except progress.Cancelado:  # não deixa uma thumbnail pela metade
+        (paths.thumbs(pasta) / f"{nome}.jpg").unlink(missing_ok=True)
+        if not paths.antiga(pasta):
+            shutil.rmtree(paths.camadas(pasta, nome), ignore_errors=True)
         raise
     estado["fundos_usados"] = [m for m in usados if list(m) != list(escolhido["momento"])] \
         + [escolhido["momento"]]

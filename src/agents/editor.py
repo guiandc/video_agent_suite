@@ -1,8 +1,9 @@
 """Agente editor: decide o que sai, revisa os próprios cortes e trata transições."""
 import array, json, math, re
 from pathlib import Path
-from .comum import rodar, perguntar_ia
-from . import andamento, fala
+from utils.common import rodar, perguntar_ia
+from utils import progress
+from functions import speech
 
 SISTEMA = """Você é editor de vlogs. Recebe frases numeradas, na ordem em que foram gravadas.
 Elas são do vlog inteiro, separadas por gravação. Um assunto pode começar numa gravação e
@@ -64,7 +65,7 @@ def takes_da_ia(cfg, cabeca, bloco):
         textos = [" ".join(bloco[n]["texto"] for n in t) for t in caso]
         # trava: só aceita se os takes de fato repetem palavras
         if len(numeros) == len(set(numeros)) and \
-                all(fala.parecidas(textos[0], x) >= 0.3 for x in textos[1:]):
+                all(speech.parecidas(textos[0], x) >= 0.3 for x in textos[1:]):
             achados.append(caso)
     return achados
 
@@ -115,7 +116,7 @@ def decidir(cfg, gravacoes):
                    + "\n".join(resumos)[:5000] + "\n\n"
     anterior = []
     for numero, bloco in enumerate(blocos, 1):
-        andamento.passo("Decidindo os cortes com o material inteiro"
+        progress.passo("Decidindo os cortes com o material inteiro"
                         + (f" (parte {numero} de {len(blocos)})" if len(blocos) > 1 else ""))
         antes = ""
         if anterior:
@@ -142,13 +143,13 @@ def decidir(cfg, gravacoes):
                     bloco[n].update(acao="manter", motivo="voltou na revisão")
         # por último, para a revisão não trazer de volta um take descartado
         casos, vistos = [], set()
-        for caso in takes_da_ia(cfg, cabeca, bloco) + fala.takes_obvios(bloco):
+        for caso in takes_da_ia(cfg, cabeca, bloco) + speech.takes_obvios(bloco):
             numeros = {n for t in caso for n in t}
             if not numeros & vistos:
                 vistos |= numeros
                 casos.append(caso)
         for caso in casos:
-            fala.escolher_take(cfg, bloco, caso)
+            speech.escolher_take(cfg, bloco, caso)
     return por_arquivo
 
 

@@ -2,7 +2,7 @@
 import json
 from datetime import datetime
 from pathlib import Path
-from .comum import rodar
+from utils.common import rodar
 
 EXTENSOES = (".mp4", ".mov", ".mkv", ".m4v", ".avi", ".mts")
 

@@ -1,8 +1,8 @@
 """Agente roteirista: propõe a ordem das cenas. Reordena, mas não apaga."""
 import json, re
 from pathlib import Path
-from . import caminhos
-from .comum import perguntar_ia
+from core import paths
+from utils.common import perguntar_ia
 
 SISTEMA = """Você é roteirista de vlogs. Recebe cenas numeradas em ordem cronológica, com a
 fala e a descrição da imagem. Monte um vídeo com começo, meio e fim. Mantenha a cronologia
@@ -52,5 +52,5 @@ def roteirizar(cfg, cortes, pasta):
     texto = ["# Roteiro", "", roteiro, "", "## Mudanças de ordem"]
     texto += [f"- {m}" for m in mudancas] or ["- nenhuma"]
     texto += ["", "## Cenas na ordem final"] + [linhas[n] for n in ordem]
-    caminhos.arq(pasta, "roteiro.md", True).write_text("\n".join(texto), encoding="utf-8")
+    paths.arq(pasta, "roteiro.md", True).write_text("\n".join(texto), encoding="utf-8")
     return [c for n in ordem for c in cenas[n]]

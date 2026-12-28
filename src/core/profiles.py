@@ -1,13 +1,12 @@
-"""Perfis de canal: cada um é uma pasta em perfis/ com perfil.json, fonte e elementos.
+"""Perfis de canal: cada um é uma pasta em user/profiles/ com perfil.json, fonte e elementos.
 Tudo fica só no computador do dono (a pasta está no .gitignore)."""
 import hashlib, json, re, shutil, unicodedata, uuid
 from pathlib import Path
-from .comum import rodar, perguntar_ia
-from .musica import EXTENSOES, MOMENTOS, VOLUME, na_pasta
-from .projeto import escrever
+from utils.common import rodar, perguntar_ia, USUARIO
+from functions.music import EXTENSOES, MOMENTOS, VOLUME, na_pasta
+from core.project import escrever
 
-AQUI = Path(__file__).resolve().parent.parent
-PASTA = AQUI / "perfis"
+PASTA = USUARIO / "profiles"
 PADRAO = "padrao"
 POSICOES = [f"{v}_{h}" for v in ("cima", "meio", "baixo") for h in ("esquerda", "centro", "direita")]
 LIMITE_ARQUIVO = 15 * 1024 * 1024
@@ -412,7 +411,7 @@ def imagem_de(ident, elemento):
 
 
 def biblioteca(ident, pasta_musicas):
-    """Músicas que o dono pode usar: as adicionadas ao perfil e as da pasta musicas/."""
+    """Músicas que o dono pode usar: as adicionadas ao perfil e as da pasta user/music/."""
     p = pasta(ident)
     sons = _carregar(p).get("sons", {})
     nomes = sons.get("nomes", {})

@@ -1,14 +1,14 @@
 """Orquestrador: monta o vídeo a partir das gravações."""
 import json
 from pathlib import Path
-from agentes import fala as audio
-from agentes import organizador, transcritor, observador, cortador, roteirista, resolve
-from agentes import cortes as montagem
-from agentes import andamento, caminhos, tempo, versoes
-from agentes.comum import info_video
-
-AQUI = Path(__file__).resolve().parent
-
+from functions import speech as audio
+from functions import organizer, transcriber, fcpxml
+from agents import observer, editor, scriptwriter
+from functions import cuts as montagem
+from utils import progress
+from core import paths, versions
+from agents import timing
+from utils.common import info_video, USUARIO
 
 # usado para criar o config.json na primeira vez
 CONFIG_INICIAL = {
@@ -22,15 +22,16 @@ CONFIG_INICIAL = {
     "usar_ia": True,
     "folga_seg": 0.15,
     "juntar_pausas_menores_que": 0.4,
-    "pasta_musicas": 'musicas',
+    "pasta_musicas": 'music',
     "volume_musica_lufs": -32,
     "fonte_thumb": 'C:/Windows/Fonts/impact.ttf',
 }
 
 
 def carregar_config():
-    arq = AQUI / "config.json"
+    arq = USUARIO / "config.json"
     if not arq.is_file():
+        USUARIO.mkdir(exist_ok=True)
         arq.write_text(json.dumps(CONFIG_INICIAL, indent=2, ensure_ascii=False) + "\n",
                        encoding="utf-8")
     return json.loads(arq.read_text(encoding="utf-8"))
@@ -38,13 +39,13 @@ def carregar_config():
 
 def nova_saida(origem, tipo="full"):
     """A saída fica dentro da própria pasta dos vídeos, numerada por versão."""
-    return versoes.nova(origem, tipo)
+    return versions.nova(origem, tipo)
 
 
 def raiz(videos):
     """Pasta do projeto. Só aceita arquivos, todos da mesma pasta."""
     arquivos = [Path(v).resolve() for v in videos]
-    if not arquivos or not all(a.is_file() and a.suffix.lower() in organizador.EXTENSOES
+    if not arquivos or not all(a.is_file() and a.suffix.lower() in organizer.EXTENSOES
                                for a in arquivos):
         raise RuntimeError("Selecione arquivos de vídeo, não uma pasta.")
     pastas = {a.parent.parent if a.parent.name == "processados" else a.parent for a in arquivos}
@@ -55,48 +56,48 @@ def raiz(videos):
 
 def montar_video(cfg, videos, pasta, fixos=()):
     """Gera as linhas do tempo, o roteiro e o relatório. Devolve os clipes na ordem final."""
-    andamento.passo("Lendo as datas de gravação")
-    videos = organizador.listar(cfg, videos)
+    progress.passo("Lendo as datas de gravação")
+    videos = organizer.listar(cfg, videos)
     if not videos:
         raise RuntimeError("Nenhum vídeo encontrado.")
     # transcrições e descrições ficam num cache, para não refazer
-    cache = AQUI / "cache"
+    cache = USUARIO / "cache"
     pasta.mkdir(parents=True, exist_ok=True)
-    cache.mkdir(exist_ok=True)
+    cache.mkdir(parents=True, exist_ok=True)
 
     cortes, relatorio = [], []
     analises = []
     for n, video in enumerate(videos):
         print(f"Analisando {Path(video).name}...")
-        andamento.passo("lendo o arquivo", videos, n)
+        progress.passo("lendo o arquivo", videos, n)
         info = info_video(cfg, video)
-        andamento.passo("transcrevendo", videos, n)
-        trechos = transcritor.transcrever(cfg, video, cache) if info["canais"] else []
-        andamento.passo("olhando a imagem", videos, n)
-        visao = observador.descrever(cfg, video, info["duracao"], cache)
+        progress.passo("transcrevendo", videos, n)
+        trechos = transcriber.transcrever(cfg, video, cache) if info["canais"] else []
+        progress.passo("olhando a imagem", videos, n)
+        visao = observer.descrever(cfg, video, info["duracao"], cache)
         analises.append((video, info, trechos, visao))
 
     # o editor só decide depois de ter o vlog inteiro transcrito
     print("Decidindo os cortes com o vlog inteiro...")
-    andamento.passo("Decidindo os cortes com o material inteiro")
-    frases = cortador.decidir(cfg, [(a[0], a[2]) for a in analises])
+    progress.passo("Decidindo os cortes com o material inteiro")
+    frases = editor.decidir(cfg, [(a[0], a[2]) for a in analises])
     # o que o dono já decidiu vale mais que a IA
     montagem.fixar_frases(fixos, videos, frases)
     # o texto de tudo o que foi gravado, para a sugestão de duração
-    caminhos.arq(pasta, "material.txt", True).write_text(tempo.material(cfg, frases), encoding="utf-8")
+    paths.arq(pasta, "material.txt", True).write_text(timing.material(cfg, frases), encoding="utf-8")
     duracoes = [a[1]["duracao"] for a in analises]
     # quanto daria só com os cortes essenciais, antes de encurtar para um alvo
-    cfg["duracao_auto"] = tempo.duracao_estimada(cfg, frases, duracoes)
+    cfg["duracao_auto"] = timing.duracao_estimada(cfg, frases, duracoes)
     if cfg.get("alvo_seg"):
-        andamento.passo("Encaixando no tempo escolhido")
-    tempo.encaixar(cfg, frases, duracoes)
+        progress.passo("Encaixando no tempo escolhido")
+    timing.encaixar(cfg, frases, duracoes)
 
     colar = False  # a gravação anterior terminou em transição
     for n, ((video, info, _, visao), trechos) in enumerate(zip(analises, frases)):
-        andamento.passo("ajustando cortes e hesitações", videos, n)
+        progress.passo("ajustando cortes e hesitações", videos, n)
         if trechos:
-            novos = cortador.montar_cortes(cfg, trechos, info["duracao"])
-            cortador.aplicar_transicao(cfg, video, trechos, novos, info["duracao"])
+            novos = editor.montar_cortes(cfg, trechos, info["duracao"])
+            editor.aplicar_transicao(cfg, video, trechos, novos, info["duracao"])
             hesitou = audio.hesitacoes(cfg, video)
             novos = audio.isolar(novos, hesitou)
         else:  # sem fala: guarda até 8 s do meio como imagem de apoio
@@ -121,11 +122,11 @@ def montar_video(cfg, videos, pasta, fixos=()):
         raise RuntimeError("Nada para montar.")
 
     # versão cronológica fica salva para comparar com a do roteirista
-    resolve.exportar(cortes, [], caminhos.arq(pasta, "timeline_cronologica.fcpxml", True))
+    fcpxml.exportar(cortes, [], paths.arq(pasta, "timeline_cronologica.fcpxml", True))
     cfg.get("progresso", lambda _: None)("roteiro")
     print("Escrevendo o roteiro...")
-    andamento.passo("Escrevendo o roteiro")
-    clipes = roteirista.roteirizar(cfg, cortes, pasta)
+    progress.passo("Escrevendo o roteiro")
+    clipes = scriptwriter.roteirizar(cfg, cortes, pasta)
 
     cfg.get("progresso", lambda _: None)("montagem")
     m = montagem.nova_montagem(videos, [a[1] for a in analises], clipes, frases, fixos)
@@ -136,11 +137,11 @@ def montar_video(cfg, videos, pasta, fixos=()):
     if not clipes:
         raise RuntimeError("Nada para montar.")
     pos = sum(c["fim"] - c["ini"] for c in clipes)
-    andamento.passo("Gravando a linha do tempo")
-    resolve.exportar(clipes, [], caminhos.arq(pasta, "timeline.fcpxml", True))
+    progress.passo("Gravando a linha do tempo")
+    fcpxml.exportar(clipes, [], paths.arq(pasta, "timeline.fcpxml", True))
 
     cab = [f"# Relatório\n\nDuração final: {pos / 60:.1f} min, {len(clipes)} cortes"]
     montagem.escrever(pasta, {**m, "musicas": []})
 
-    caminhos.arq(pasta, "relatorio.md", True).write_text("\n".join(cab + relatorio), encoding="utf-8")
+    paths.arq(pasta, "relatorio.md", True).write_text("\n".join(cab + relatorio), encoding="utf-8")
     return clipes

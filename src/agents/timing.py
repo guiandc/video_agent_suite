@@ -1,7 +1,7 @@
 """Duração do vídeo: sugere tempos e, se houver alvo, tira as frases menos importantes."""
 import json, re
-from . import cortador
-from .comum import perguntar_ia
+from agents import editor
+from utils.common import perguntar_ia
 
 # minutos: mínimo, máximo e o valor usado enquanto a IA não sugere outro
 FAIXAS = {"curto": (3, 7, 5), "medio": (7, 15, 10), "longo": (15, 25, 20)}
@@ -30,11 +30,11 @@ def material(cfg, por_arquivo):
     """Tudo o que foi falado; se não couber no modelo, o resumo de cada parte."""
     frases = [f for lista in por_arquivo for f in lista]
     texto = "\n".join(f["texto"] for f in frases)
-    if len(texto) <= cortador.LIMITE or not cfg["usar_ia"]:
-        return texto[:cortador.LIMITE]
-    resumos = cfg.get("resumos") or [perguntar_ia(cfg, cortador.RESUMO, cortador.escrever_bloco(b))
-                                     for b in cortador.dividir(frases)]
-    cada = cortador.LIMITE // len(resumos)  # nenhuma parte fica de fora
+    if len(texto) <= editor.LIMITE or not cfg["usar_ia"]:
+        return texto[:editor.LIMITE]
+    resumos = cfg.get("resumos") or [perguntar_ia(cfg, editor.RESUMO, editor.escrever_bloco(b))
+                                     for b in editor.dividir(frases)]
+    cada = editor.LIMITE // len(resumos)  # nenhuma parte fica de fora
     return "\n\n".join(r[:cada] for r in resumos)
 
 
@@ -75,7 +75,7 @@ def duracao_estimada(cfg, por_arquivo, duracoes):
     total = 0
     for frases, dur in zip(por_arquivo, duracoes):
         if frases:
-            total += sum(c["fim"] - c["ini"] for c in cortador.montar_cortes(cfg, frases, dur))
+            total += sum(c["fim"] - c["ini"] for c in editor.montar_cortes(cfg, frases, dur))
         else:  # sem fala entram até 8 s
             total += min(dur, 8)
     return total
@@ -89,13 +89,13 @@ def encaixar(cfg, por_arquivo, duracoes):
     mantidas = [f for frases in por_arquivo for f in frases
                 if f["acao"] in ("manter", "destaque") and not f.get("fixa")]
     filas = []
-    for bloco in cortador.dividir(mantidas):
+    for bloco in editor.dividir(mantidas):
         sistema = (
             "Você encurta um vlog. Liste os números das frases que podem sair sem prejudicar o "
             "entendimento, da MENOS importante para a mais importante. Não liste frases que "
             "apresentam um assunto ou de que outras dependem. Responda só com JSON: [4, 9, 2]")
-        lista = cortador.lista_json(perguntar_ia(cfg, sistema,
-                                                 cortador.escrever_bloco(bloco))) or []
+        lista = editor.lista_json(perguntar_ia(cfg, sistema,
+                                                 editor.escrever_bloco(bloco))) or []
         filas.append([bloco[n] for n in dict.fromkeys(
             n for n in lista if isinstance(n, int) and 0 <= n < len(bloco))])
     # alterna os blocos, para não esvaziar só o começo do vídeo

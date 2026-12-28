@@ -1,7 +1,7 @@
 """Cada processamento é uma versão: edicao/<tipo>-vN. O número só aumenta."""
 import json, re
 from pathlib import Path
-from . import caminhos
+from core import paths
 
 TIPOS = ("full", "rec", "short", "mid", "long", "custom")
 
@@ -27,7 +27,7 @@ def do_projeto(raiz, projeto, videos):
     """Versões de um projeto; a pasta edicao pode ter as de outros."""
     nomes = {Path(v).name for v in videos}
     for pasta in pastas(raiz):
-        arq = caminhos.arq(pasta, "estado.json")
+        arq = paths.arq(pasta, "estado.json")
         if not arq.is_file():
             continue
         estado = json.loads(arq.read_text(encoding="utf-8"))

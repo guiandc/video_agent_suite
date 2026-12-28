@@ -1,8 +1,8 @@
 """Segunda etapa: tudo que depende do vídeo final exportado do DaVinci."""
 import json, re
-from . import transcritor
-from .comum import info_video, perguntar_ia
-from .redator import hora
+from functions import transcriber
+from utils.common import info_video, perguntar_ia
+from functions.chapters import hora
 
 CAPITULOS = ("Você cria os capítulos de um vídeo do YouTube. Recebe a transcrição em blocos "
              "numerados, com o horário. Escolha os blocos onde o assunto muda (de 3 a 10), "
@@ -15,8 +15,8 @@ def transcrever(cfg, video, cache):
     info = info_video(cfg, video)
     if not info["canais"]:
         raise RuntimeError("O vídeo final não tem áudio.")
-    cache.mkdir(exist_ok=True)
-    return transcritor.transcrever(cfg, video, cache), info["duracao"]
+    cache.mkdir(parents=True, exist_ok=True)
+    return transcriber.transcrever(cfg, video, cache), info["duracao"]
 
 
 def blocos(falas, duracao):

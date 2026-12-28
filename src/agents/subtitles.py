@@ -1,7 +1,8 @@
 """Legendas .srt em português e inglês. Os tempos vêm da linha do tempo, nunca da IA."""
 import json, re
-from . import andamento, caminhos
-from .comum import perguntar_ia
+from utils import progress
+from core import paths
+from utils.common import perguntar_ia
 
 MAXIMO = 84  # caracteres na tela: duas linhas de 42
 TRADUZIR = ("Traduza para o inglês as linhas de legenda de um vídeo brasileiro. Elas estão em "
@@ -60,18 +61,18 @@ def traducoes(cfg, textos, memoria):
 def gerar(cfg, pasta, falas, refazer=False):
     """Grava as duas legendas. A em inglês só é gravada se estiver completa."""
     linhas = montar(falas)
-    caminhos.arq(pasta, "legendas_pt.srt", True).write_text(srt(linhas), encoding="utf-8")
-    ingles = caminhos.arq(pasta, "legendas_en.srt", True)
+    paths.arq(pasta, "legendas_pt.srt", True).write_text(srt(linhas), encoding="utf-8")
+    ingles = paths.arq(pasta, "legendas_en.srt", True)
     antes = ingles.read_text(encoding="utf-8") if ingles.exists() else None
     ingles.unlink(missing_ok=True)
     if not cfg.get("usar_ia"):
         return
-    guardado = caminhos.arq(pasta, "traducoes.json", True)
+    guardado = paths.arq(pasta, "traducoes.json", True)
     memoria = json.loads(guardado.read_text(encoding="utf-8")) \
         if guardado.exists() and not refazer else {}
     try:
         traducoes(cfg, [t for _, _, t in linhas], memoria)
-    except andamento.Cancelado:  # a legenda em inglês que já existia volta
+    except progress.Cancelado:  # a legenda em inglês que já existia volta
         if antes is not None:
             ingles.write_text(antes, encoding="utf-8")
         raise

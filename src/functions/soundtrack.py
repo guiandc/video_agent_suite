@@ -1,5 +1,7 @@
 """A trilha é processada à parte: usa os cortes prontos e não mexe no vídeo."""
-from . import andamento, caminhos, cortes, musica, resolve
+from utils import progress
+from core import paths
+from functions import cuts, music, fcpxml
 
 TITULO = "\n## Trilha\n"
 
@@ -16,31 +18,31 @@ def _escolhas(sons):
 
 def situacao(pasta, sons):
     """"" sem cortes prontos, "sem" trilha, "feita" ou "velha" (cortes ou escolhas mudaram)."""
-    m = cortes.ler(pasta) if pasta else None
+    m = cuts.ler(pasta) if pasta else None
     if not m:
         return ""
     feita = m.get("trilha")
     if not feita:  # versões de antes já saíam com a música
         return "feita" if m.get("musicas") else "sem"
-    igual = abs(feita["duracao"] - _duracao(cortes.montar(m))) < 0.5 \
+    igual = abs(feita["duracao"] - _duracao(cuts.montar(m))) < 0.5 \
         and feita["sons"] == _escolhas(sons)
     return "feita" if igual else "velha"
 
 
 def processar(cfg, pasta, sons):
     """Gera as músicas e regrava a linha do tempo. -> aviso para o dono"""
-    m = cortes.ler(pasta)
+    m = cuts.ler(pasta)
     if not m:
         raise RuntimeError("Processe o vídeo primeiro: a trilha é montada sobre os cortes.")
-    clipes = cortes.montar(m)
+    clipes = cuts.montar(m)
     for c in clipes:
         c.setdefault("fala", c.get("texto", ""))
-    musicas, linhas, aviso = musica.aplicar(cfg, clipes, sons, pasta)
-    andamento.passo("Gravando a linha do tempo")
-    resolve.exportar(clipes, musicas, caminhos.arq(pasta, "timeline.fcpxml", True))
+    musicas, linhas, aviso = music.aplicar(cfg, clipes, sons, pasta)
+    progress.passo("Gravando a linha do tempo")
+    fcpxml.exportar(clipes, musicas, paths.arq(pasta, "timeline.fcpxml", True))
     m.update(musicas=musicas, trilha={"duracao": _duracao(clipes), "sons": _escolhas(sons)})
-    cortes.escrever(pasta, m)
-    arq = caminhos.arq(pasta, "relatorio.md", True)
+    cuts.escrever(pasta, m)
+    arq = paths.arq(pasta, "relatorio.md", True)
     antes = arq.read_text(encoding="utf-8").split(TITULO)[0] if arq.exists() else "# Relatório"
     arq.write_text(antes.rstrip("\n") + "\n" + TITULO
                    + "\n".join(linhas or ["- sem música"]) + "\n", encoding="utf-8")

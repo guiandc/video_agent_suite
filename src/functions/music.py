@@ -2,9 +2,10 @@
 partes, e só quando há músicas marcadas para momentos diferentes."""
 import array, hashlib, json, math, re, statistics
 from pathlib import Path
-from . import andamento, caminhos
-from .comum import rodar, perguntar_ia
-from .redator import marcar_capitulos
+from utils import progress
+from core import paths
+from utils.common import rodar, perguntar_ia
+from functions.chapters import marcar_capitulos
 
 EXTENSOES = (".mp3", ".wav", ".flac", ".m4a", ".ogg")
 MOMENTOS = {"auto": "Automático", "tranquilo": "Tranquilo", "animado": "Animado",
@@ -126,9 +127,9 @@ def planejar(cfg, musicas, niveis, falas):
     aviso, momentos = "", None
     if cfg.get("usar_ia"):
         try:
-            andamento.passo("Escolhendo o clima das músicas")
+            progress.passo("Escolhendo o clima das músicas")
             momentos = classificar(cfg, niveis, falas, opcoes)
-        except andamento.Cancelado:
+        except progress.Cancelado:
             raise
         except RuntimeError as erro:
             aviso = f"Músicas escolhidas só pelo volume: {erro} Reprocesse para tentar de novo."
@@ -168,7 +169,7 @@ def aplicar(cfg, clipes, sons, pasta):
     -> (faixas geradas, linhas para o relatório, aviso para o dono)"""
     musicas = []
     for m in sons["musicas"]:
-        andamento.verificar()
+        progress.verificar()
         e = energia(cfg, m["arquivo"])
         if e:
             musicas.append({**m, "agitacao": agitacao(e), "duracao": len(e) / 10})
@@ -191,7 +192,7 @@ def aplicar(cfg, clipes, sons, pasta):
     alvo, medidas, saida = alvo_lufs(cfg, sons["volume"]), {}, []
     # nome novo a cada vez: uma linha do tempo já importada continua com as músicas dela
     vez = 1
-    while any(caminhos.musicas(pasta).glob(f"trilha{vez}_*.wav")):
+    while any(paths.musicas(pasta).glob(f"trilha{vez}_*.wav")):
         vez += 1
     for i, t in enumerate(faixas):
         m, dur = t["musica"], t["dur"]
@@ -199,7 +200,7 @@ def aplicar(cfg, clipes, sons, pasta):
             medidas[m["id"]] = loudness(cfg, m["arquivo"])
         ganho = 0 if medidas[m["id"]] is None else alvo - medidas[m["id"]]
         fade = min(2, dur / 3)
-        wav = caminhos.musicas(pasta, True) / f"trilha{vez}_{i + 1:02d}.wav"
+        wav = paths.musicas(pasta, True) / f"trilha{vez}_{i + 1:02d}.wav"
         rodar([cfg["ffmpeg"], "-y", *(["-stream_loop", "-1"] if m["repetir"] else []),
                "-i", m["arquivo"], "-t", f"{dur:.3f}", "-vn", "-af",
                f"volume={ganho:.2f}dB,alimiter=limit=0.5:level=false,"

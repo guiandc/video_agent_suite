@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from .comum import rodar
+from utils.common import rodar
 
 
 def transcrever(cfg, video, pasta):

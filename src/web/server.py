@@ -1,14 +1,21 @@
-"""Interface no navegador. Uso: python interface.py"""
-import json, os, re, subprocess, sys, threading, time, traceback, webbrowser
+"""Interface no navegador. Uso: interface.bat"""
+import json, os, re, subprocess, sys, threading, time, traceback, webbrowser, tomllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
-import esteira
-from agentes import cortes, davinci, estudio, projeto, registro, tempo, versoes
-from agentes import andamento, caminhos, camadas, giro, legendas, modos, musica, perfis, trilha
-from agentes.comum import info_video, rodar
+from functions import pipeline
+from functions import cuts, davinci
+from core import studio, project, versions
+from utils import logger
+from agents import timing
+from utils import progress
+from core import paths, modes, profiles
+from agents import thumbnail, subtitles
+from functions import rotation, music, soundtrack
+from utils.common import info_video, rodar, RAIZ, USUARIO
+from utils import migration
 
-AQUI = Path(__file__).resolve().parent
+AQUI = Path(__file__).resolve().parent  # pasta da tela
 PORTA = 8765
 trava = threading.Lock()
 situacao = {"ocupado": "", "erro": "", "pasta": None, "videos": [],
@@ -55,7 +62,7 @@ def escolher_arquivo_do_perfil(fonte):
 
 
 def escolher_musicas():
-    tipos = "[('Músicas','" + " ".join("*" + e for e in musica.EXTENSOES) + "')]"
+    tipos = "[('Músicas','" + " ".join("*" + e for e in music.EXTENSOES) + "')]"
     codigo = ("import sys,tkinter as tk;from tkinter import filedialog as f;r=tk.Tk();"
               "r.withdraw();r.attributes('-topmost',True);"
               f"a=f.askopenfilenames(title='Escolha as músicas',filetypes={tipos});"
@@ -65,30 +72,30 @@ def escolher_musicas():
 
 
 def pasta_musicas():
-    return AQUI / esteira.carregar_config().get("pasta_musicas", "musicas")
+    return USUARIO / pipeline.carregar_config().get("pasta_musicas", "music")
 
 
 def perfil_atual():
-    return perfis.pasta(situacao["perfil"] if situacao["videos"] else perfis.ultimo()).name
+    return profiles.pasta(situacao["perfil"] if situacao["videos"] else profiles.ultimo()).name
 
 
 def sons_do_video():
     """O que vale para este vídeo: o guardado no projeto ou, antes disso, o padrão do perfil."""
-    return projeto.sons(situacao["projeto"]) or situacao["sons"] \
-        or perfis.sons_padrao(perfil_atual(), pasta_musicas())
+    return project.sons(situacao["projeto"]) or situacao["sons"] \
+        or profiles.sons_padrao(perfil_atual(), pasta_musicas())
 
 
 def guardar_sons(sons):
     situacao["sons"] = sons
     if situacao["projeto"]:
-        projeto.anotar_sons(situacao["projeto"], sons)
+        project.anotar_sons(situacao["projeto"], sons)
 
 
 def para_montar():
     """Só as músicas marcadas, com o que o montador precisa."""
     sons = sons_do_video()
     marcadas = [{**m, **sons["escolhas"][m["id"]]}
-                for m in perfis.biblioteca(perfil_atual(), pasta_musicas())
+                for m in profiles.biblioteca(perfil_atual(), pasta_musicas())
                 if sons["escolhas"].get(m["id"], {}).get("usar")]
     return {"volume": sons["volume"], "musicas": marcadas}
 
@@ -97,8 +104,8 @@ def ver_sons(sons, ident):
     """Lista para a tela. Música que não está nas escolhas (nova no perfil) vem desmarcada."""
     return {"volume": sons["volume"], "lista": [
         {"id": m["id"], "nome": m["nome"], "origem": m["origem"], "propria": m["propria"],
-         **sons["escolhas"].get(m["id"], {**perfis.SOM, "usar": False})}
-        for m in perfis.biblioteca(ident, pasta_musicas())], "momentos": musica.MOMENTOS}
+         **sons["escolhas"].get(m["id"], {**profiles.SOM, "usar": False})}
+        for m in profiles.biblioteca(ident, pasta_musicas())], "momentos": music.MOMENTOS}
 
 
 def mudar_sons(dados):
@@ -107,44 +114,44 @@ def mudar_sons(dados):
     atual = sons_do_video()
     if op == "adicionar":
         for caminho in escolher_musicas():
-            chave = perfis.adicionar_musica(perfil_atual(), caminho)
-            atual = perfis.limpar_sons({"escolhas": {chave: {"usar": True}}}, atual)
+            chave = profiles.adicionar_musica(perfil_atual(), caminho)
+            atual = profiles.limpar_sons({"escolhas": {chave: {"usar": True}}}, atual)
     elif op == "restaurar":
-        atual = perfis.sons_padrao(perfil_atual(), pasta_musicas())
+        atual = profiles.sons_padrao(perfil_atual(), pasta_musicas())
     else:
-        atual = perfis.limpar_sons(dados, atual)
+        atual = profiles.limpar_sons(dados, atual)
     guardar_sons(atual)
     if op == "salvar_padrao":
-        perfis.salvar_sons(perfil_atual(), atual)
+        profiles.salvar_sons(perfil_atual(), atual)
         situacao["aviso"] = "Salvo como padrão do perfil."
 
 
 def modo_atual():
-    return projeto.modo(situacao["projeto"]) or situacao["modo"] or modos.PADRAO
+    return project.modo(situacao["projeto"]) or situacao["modo"] or modes.PADRAO
 
 
 def mudar_modo(ident):
-    situacao["modo"] = modos.validar(ident)
+    situacao["modo"] = modes.validar(ident)
     if situacao["projeto"]:
-        projeto.anotar_modo(situacao["projeto"], ident)
+        project.anotar_modo(situacao["projeto"], ident)
 
 
 def anotar():
     """Grava o arquivo do projeto com o que está carregado."""
-    situacao["projeto"] = projeto.gravar(situacao["raiz"], situacao["videos"],
+    situacao["projeto"] = project.gravar(situacao["raiz"], situacao["videos"],
                                          situacao["pasta"], situacao["projeto"])
-    projeto.anotar_perfil(situacao["projeto"], situacao["perfil"] or perfis.ultimo())
-    if not projeto.modo(situacao["projeto"]):
-        projeto.anotar_modo(situacao["projeto"], situacao["modo"] or modos.PADRAO)
-    if not projeto.sons(situacao["projeto"]):  # o projeto copia o padrão e não muda com ele
-        projeto.anotar_sons(situacao["projeto"], situacao["sons"] or perfis.sons_padrao(
-            projeto.perfil(situacao["projeto"]), pasta_musicas()))
+    project.anotar_perfil(situacao["projeto"], situacao["perfil"] or profiles.ultimo())
+    if not project.modo(situacao["projeto"]):
+        project.anotar_modo(situacao["projeto"], situacao["modo"] or modes.PADRAO)
+    if not project.sons(situacao["projeto"]):  # o projeto copia o padrão e não muda com ele
+        project.anotar_sons(situacao["projeto"], situacao["sons"] or profiles.sons_padrao(
+            project.perfil(situacao["projeto"]), pasta_musicas()))
 
 
 def abrir_projeto(arquivo):
-    raiz, videos, edicao = projeto.ler(arquivo)
+    raiz, videos, edicao = project.ler(arquivo)
     situacao.update(raiz=raiz, videos=videos, pasta=edicao, projeto=Path(arquivo),
-                    perfil=projeto.perfil(Path(arquivo)), sons=None, modo=None)
+                    perfil=project.perfil(Path(arquivo)), sons=None, modo=None)
     faltam = [Path(v).name for v in videos if not Path(v).is_file()]
     if faltam:
         situacao["erro"] = "Não achei estes vídeos: " + ", ".join(faltam)
@@ -153,62 +160,62 @@ def abrir_projeto(arquivo):
 def incompleta():
     if not situacao["videos"]:
         return False
-    estado = estudio.carregar(situacao["pasta"]) if situacao["pasta"] else None
-    return not estado or projeto.nomes(estado["videos"]) != projeto.nomes(situacao["videos"])
+    estado = studio.carregar(situacao["pasta"]) if situacao["pasta"] else None
+    return not estado or project.nomes(estado["videos"]) != project.nomes(situacao["videos"])
 
 
 def executar(dados):
     acao, pedido = dados["acao"], dados.get("pedido", "").strip()
     inicio = time.time()
     print(f"Início: {acao} {pedido}".rstrip())
-    andamento.assumir()
+    progress.assumir()
     try:
-        andamento.verificar()
+        progress.verificar()
         if acao in ("video", "tudo"):
             situacao["ocupado"] = "Montando o vídeo (pode demorar)..."
             situacao["etapa"] = "analise"
             anotar()  # antes de processar, para poder retomar se parar no meio
-            modos.validar(modo_atual())  # projeto de versão mais nova, com outro modo
+            modes.validar(modo_atual())  # projeto de versão mais nova, com outro modo
             endireitar(situacao["videos"])
             if not situacao["pasta"]:  # a primeira passada é o pré-filtro, sem alvo
-                projeto.escolher_alvo(situacao["projeto"], None)
-            alvo = projeto.alvo(situacao["projeto"])
+                project.escolher_alvo(situacao["projeto"], None)
+            alvo = project.alvo(situacao["projeto"])
             alvo = alvo * 60 if alvo and alvo * 60 < total_selecionado() else None
-            situacao["pasta"] = estudio.gerar_video(
+            situacao["pasta"] = studio.gerar_video(
                 situacao["videos"], pedido, situacao["pasta"],
                 lambda e: situacao.update(etapa=e), alvo,
-                projeto.tipo(situacao["projeto"]) if alvo else "full", situacao["projeto"].name)
+                project.tipo(situacao["projeto"]) if alvo else "full", situacao["projeto"].name)
             anotar()
         if acao in ("video", "tudo", "tempo"):
-            andamento.passo()
+            progress.passo()
             situacao["ocupado"] = "Calculando a duração recomendada..."
             situacao["etapa"] = "tempo"
             sugerir_tempos(situacao["pasta"])
         if acao == "trilha":
-            andamento.passo("Montando a trilha")
+            progress.passo("Montando a trilha")
             situacao["ocupado"] = "Montando a trilha..."
             situacao["etapa"] = "trilha"
-            cfg = {**esteira.carregar_config(), "cache": AQUI / "cache"}
-            situacao["aviso"] = trilha.processar(cfg, situacao["pasta"], para_montar()) \
+            cfg = {**pipeline.carregar_config(), "cache": USUARIO / "cache"}
+            situacao["aviso"] = soundtrack.processar(cfg, situacao["pasta"], para_montar()) \
                 or "Trilha pronta. No DaVinci, importe a linha do tempo de novo."
         if acao == "publicar":
-            andamento.passo("transcrevendo", [dados["video"]])
+            progress.passo("transcrevendo", [dados["video"]])
             situacao["ocupado"] = "Transcrevendo o vídeo final (pode demorar)..."
             situacao["etapa"] = "final"
-            estudio.preparar_final(situacao["pasta"], dados["video"])
+            studio.preparar_final(situacao["pasta"], dados["video"])
         nomes = {"titulo": "título", "descricao": "descrição e capítulos", "tags": "tags",
                  "legendas": "legendas em português e inglês", "thumbnail": "thumbnail"}
         falhas = []
         for item in (list(nomes) if acao == "publicar" else [acao] if acao in nomes else []):
-            andamento.passo()
+            progress.passo()
             situacao["ocupado"] = f"Gerando {nomes[item]}..."
             situacao["etapa"] = item
             try:  # uma falha não impede os outros itens
                 if item == "legendas":
-                    falas = estudio.carregar(situacao["pasta"]).get("falas_finais")
+                    falas = studio.carregar(situacao["pasta"]).get("falas_finais")
                     if falas is None:
                         raise RuntimeError("Escolha o vídeo final primeiro.")
-                    legendas.gerar(esteira.carregar_config(), situacao["pasta"], falas,
+                    subtitles.gerar(pipeline.carregar_config(), situacao["pasta"], falas,
                                    refazer=acao == "legendas"
                                    and bool(ver_legendas(situacao["pasta"])["en"]))
                 elif item == "thumbnail":
@@ -218,24 +225,24 @@ def executar(dados):
                         if not final:
                             raise RuntimeError("Não achei o vídeo final. Escolha-o de novo.")
                         momento = (str(final), max(0.0, float(momento)))
-                    estudio.gerar_thumbnail(situacao["pasta"], momento, situacao["perfil"],
-                                             projeto.cadeado(situacao["projeto"]))
+                    studio.gerar_thumbnail(situacao["pasta"], momento, situacao["perfil"],
+                                             project.cadeado(situacao["projeto"]))
                 else:
-                    estudio.gerar_texto(situacao["pasta"], item,
+                    studio.gerar_texto(situacao["pasta"], item,
                                         "" if acao == "publicar" else pedido, situacao["perfil"])
             except Exception as e:
                 traceback.print_exc()
                 falhas.append(f"{item}: {e}")
         if falhas:
             raise RuntimeError("\n".join(falhas))
-    except andamento.Cancelado:
+    except progress.Cancelado:
         print(f"Cancelado: {acao}")
         situacao["aviso"] = "Cancelado. O que já tinha sido concluído foi mantido."
     except Exception as e:
         traceback.print_exc()
         situacao["erro"] = str(e)
     finally:
-        andamento.encerrar()
+        progress.encerrar()
         print(f"Fim: {acao} em {time.time() - inicio:.0f} s")
         situacao["ocupado"] = situacao["etapa"] = ""
         trava.release()
@@ -243,10 +250,10 @@ def executar(dados):
 
 def abrir_davinci(pasta):
     """Grava o script do projeto no menu do DaVinci e abre o programa."""
-    xml = caminhos.arq(pasta, "timeline.fcpxml")
+    xml = paths.arq(pasta, "timeline.fcpxml")
     if sys.platform != "win32" or not xml.exists():
         raise RuntimeError("Gere o vídeo primeiro (o botão funciona no Windows).")
-    exe = Path(esteira.carregar_config().get("resolve_exe")
+    exe = Path(pipeline.carregar_config().get("resolve_exe")
                or r"C:\Program Files\Blackmagic Design\DaVinci Resolve\Resolve.exe")
     abertos = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Resolve.exe"],
                              capture_output=True).stdout
@@ -262,16 +269,16 @@ def abrir_davinci(pasta):
 def ignorados(m):
     """Vídeos fora do projeto e vídeos sem nenhum trecho no resultado."""
     raiz = situacao["raiz"]
-    lista = [(n, True) for n in projeto.de_fora(raiz, situacao["videos"])] if raiz else []
+    lista = [(n, True) for n in project.de_fora(raiz, situacao["videos"])] if raiz else []
     if m:
-        usados = {c["video"] for c in cortes.montar(m)}
-        lista += [(projeto.relativo(v, raiz), False) for v in m["videos"] if v not in usados]
-    vistos = projeto.revisados(situacao["projeto"])
+        usados = {c["video"] for c in cuts.montar(m)}
+        lista += [(project.relativo(v, raiz), False) for v in m["videos"] if v not in usados]
+    vistos = project.revisados(situacao["projeto"])
     return [{"nome": n, "fora": fora, "revisado": Path(n).name in vistos} for n, fora in lista]
 
 
 def ver_video(pasta):
-    m = cortes.ler(pasta) if pasta else None
+    m = cuts.ler(pasta) if pasta else None
     lista = None
     if m:
         lista = [{"id": r["id"], "video": Path(r["video"]).name, "ini": r["ini"], "fim": r["fim"],
@@ -291,7 +298,7 @@ def duracao(video):
     chave = (str(video), p.stat().st_size)
     if chave not in DURACOES:
         try:
-            DURACOES[chave] = info_video(esteira.carregar_config(), str(video))["duracao"]
+            DURACOES[chave] = info_video(pipeline.carregar_config(), str(video))["duracao"]
         except Exception:
             traceback.print_exc()
             DURACOES[chave] = 0
@@ -304,11 +311,11 @@ def total_selecionado():
 
 def ver_tempo(pasta, estado):
     total = total_selecionado()
-    m = cortes.ler(pasta) if pasta else None
-    return {"total": total, "alvo": projeto.alvo(situacao["projeto"]),
-            "tipo": projeto.tipo(situacao["projeto"]),
-            "atual": sum(c["fim"] - c["ini"] for c in cortes.montar(m)) if m else 0,
-            "opcoes": tempo.opcoes(total, estado.get("tempos")),
+    m = cuts.ler(pasta) if pasta else None
+    return {"total": total, "alvo": project.alvo(situacao["projeto"]),
+            "tipo": project.tipo(situacao["projeto"]),
+            "atual": sum(c["fim"] - c["ini"] for c in cuts.montar(m)) if m else 0,
+            "opcoes": timing.opcoes(total, estado.get("tempos")),
             # versões de antes não guardavam: nas "full" é a própria duração
             "auto": estado.get("duracao_auto") or (
                 estado.get("duracao", 0) if pasta and pasta.name.startswith("full") else 0),
@@ -317,21 +324,21 @@ def ver_tempo(pasta, estado):
 
 def sugerir_tempos(pasta):
     """Uma falha não estraga o vídeo: fica anotada para a tela mostrar o motivo."""
-    estado = estudio.carregar(pasta)
+    estado = studio.carregar(pasta)
     def ler(nome):
-        arq = caminhos.arq(pasta, nome)
+        arq = paths.arq(pasta, nome)
         return arq.read_text(encoding="utf-8") if arq.exists() else ""
     try:
-        m = cortes.ler(pasta)
-        atual = sum(c["fim"] - c["ini"] for c in cortes.montar(m)) if m else 0
-        estado["tempos"] = tempo.sugerir(
-            esteira.carregar_config(), total_selecionado(), atual, ler("roteiro.md"),
-            ler("material.txt") or estudio.resumo(estado))
+        m = cuts.ler(pasta)
+        atual = sum(c["fim"] - c["ini"] for c in cuts.montar(m)) if m else 0
+        estado["tempos"] = timing.sugerir(
+            pipeline.carregar_config(), total_selecionado(), atual, ler("roteiro.md"),
+            ler("material.txt") or studio.resumo(estado))
         estado.pop("tempos_erro", None)
     except Exception as e:
         traceback.print_exc()
         estado["tempos_erro"] = str(e)
-    estudio.salvar(pasta, estado)
+    studio.salvar(pasta, estado)
 
 
 def ver_versoes():
@@ -339,19 +346,19 @@ def ver_versoes():
         return []
     return [{"nome": pasta.name, "criado": estado.get("criado") or pasta.stat().st_mtime,
              "duracao": estado.get("duracao", 0), "atual": pasta == situacao["pasta"]}
-            for pasta, estado in versoes.do_projeto(
+            for pasta, estado in versions.do_projeto(
                 situacao["raiz"], situacao["projeto"].name, situacao["videos"])]
 
 
 def abrir_versao(nome):
     """Volta a um processamento: vídeos, cortes, textos e thumbnail daquela versão."""
-    achada = next(((p, e) for p, e in versoes.do_projeto(
+    achada = next(((p, e) for p, e in versions.do_projeto(
         situacao["raiz"], situacao["projeto"].name, situacao["videos"]) if p.name == nome), None)
     if not achada:
         raise RuntimeError("Versão não encontrada.")
     pasta, estado = achada
     situacao["pasta"] = pasta
-    situacao["videos"] = [projeto.achar_video(situacao["raiz"], Path(v).name)
+    situacao["videos"] = [project.achar_video(situacao["raiz"], Path(v).name)
                           for v in estado["videos"]]
     anotar()
 
@@ -361,13 +368,13 @@ def arquivos():
     raiz = situacao["raiz"]
     if not raiz:
         return []
-    lista = [(projeto.relativo(v, raiz), True) for v in situacao["videos"]]
-    finais = projeto.finais(situacao["projeto"])
-    lista += [(n, False) for n in projeto.de_fora(raiz, situacao["videos"])
+    lista = [(project.relativo(v, raiz), True) for v in situacao["videos"]]
+    finais = project.finais(situacao["projeto"])
+    lista += [(n, False) for n in project.de_fora(raiz, situacao["videos"])
               if str((raiz / n).resolve()) not in finais]
-    estado = estudio.carregar(situacao["pasta"]) if situacao["pasta"] else None
-    feitos = projeto.nomes(estado["videos"]) if estado else set()
-    giros = projeto.giros(situacao["projeto"])
+    estado = studio.carregar(situacao["pasta"]) if situacao["pasta"] else None
+    feitos = project.nomes(estado["videos"]) if estado else set()
+    giros = project.giros(situacao["projeto"])
     return [{"nome": n, "incluido": dentro, "processado": Path(n).name in feitos,
              "girado": not giros.get(Path(n).name, {}).get("desfeito", True),
              "giro": giros.get(Path(n).name, {}).get("vez", 0),
@@ -401,7 +408,7 @@ def ignorado(consulta):
 
 
 def ver_trilha(pasta):
-    return trilha.situacao(pasta, para_montar()) if pasta and situacao["videos"] else ""
+    return soundtrack.situacao(pasta, para_montar()) if pasta and situacao["videos"] else ""
 
 
 def etapas(estado):
@@ -412,7 +419,7 @@ def etapas(estado):
     res["sons"] = "rodando" if agora == "trilha" else \
         "feito" if ver_trilha(pasta) == "feita" else "pendente"
     for nome in ("roteiro", "video", "relatorio"):
-        res[nome] = "feito" if pronto and (nome == "video" or caminhos.arq(pasta, f"{nome}.md").exists()) \
+        res[nome] = "feito" if pronto and (nome == "video" or paths.arq(pasta, f"{nome}.md").exists()) \
             else "pendente"
     if agora in ("analise", "roteiro", "montagem"):
         res.update(video="rodando",
@@ -421,7 +428,7 @@ def etapas(estado):
     if agora == "tempo":
         res["video"] = "rodando"
     res["legendas"] = "rodando" if agora == "legendas" else \
-        "feito" if pasta and caminhos.arq(pasta, "legendas_pt.srt").exists() else "pendente"
+        "feito" if pasta and paths.arq(pasta, "legendas_pt.srt").exists() else "pendente"
     res["final"] = "rodando" if agora == "final" else \
         "feito" if estado.get("falas_finais") is not None else "pendente"
     for item in ("titulo", "descricao", "tags", "thumbnail"):
@@ -433,16 +440,16 @@ def etapas(estado):
 def data_thumb(pasta, estado):
     """Muda quando o JPG é exportado de novo pelo GIMP, e a tela recarrega."""
     item = estado.get("itens", {}).get("thumbnail")
-    arq = caminhos.thumbs(pasta) / item["arquivo"] if item else None
+    arq = paths.thumbs(pasta) / item["arquivo"] if item else None
     return arq.stat().st_mtime if arq and arq.exists() else 0
 
 
 def abrir_gimp(pasta):
-    item = (estudio.carregar(pasta) or {}).get("itens", {}).get("thumbnail") or {}
-    ora = caminhos.ora(pasta, Path(item.get("arquivo", "x")).stem)
+    item = (studio.carregar(pasta) or {}).get("itens", {}).get("thumbnail") or {}
+    ora = paths.ora(pasta, Path(item.get("arquivo", "x")).stem)
     if not ora.exists():
         raise RuntimeError("Gere a thumbnail de novo (⟳) para criar o arquivo do GIMP.")
-    exe = esteira.carregar_config().get("gimp_exe") or procurar_gimp()
+    exe = pipeline.carregar_config().get("gimp_exe") or procurar_gimp()
     if not exe or not Path(exe).is_file():
         raise RuntimeError('Não achei o GIMP. Instale-o ou informe "gimp_exe" no config.json.')
     subprocess.Popen([str(exe), str(ora)])
@@ -458,7 +465,7 @@ def procurar_gimp():
 def ver_legendas(pasta):
     res = {}
     for idioma in ("pt", "en"):
-        arq = caminhos.arq(pasta, f"legendas_{idioma}.srt") if pasta else None
+        arq = paths.arq(pasta, f"legendas_{idioma}.srt") if pasta else None
         res[idioma] = arq.read_text(encoding="utf-8") if arq and arq.exists() else ""
     return res
 
@@ -466,7 +473,7 @@ def ver_legendas(pasta):
 def abrir_legendas(pasta):
     if sys.platform != "win32":
         raise RuntimeError("O botão funciona no Windows.")
-    alvo = caminhos.arq(pasta, "legendas_pt.srt")
+    alvo = paths.arq(pasta, "legendas_pt.srt")
     if not alvo.exists():
         raise RuntimeError("Gere as legendas primeiro (⟳).")
     subprocess.Popen(f'explorer /select,"{alvo}"')
@@ -481,16 +488,16 @@ def abrir_pasta():
     subprocess.Popen(f"explorer {alvo}")
 
 
-VERSAO = (AQUI / "VERSAO").read_text(encoding="utf-8").strip()
+VERSAO = tomllib.loads((RAIZ / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 # lida junto com o programa: depois de um git pull, a tela nova não se mistura com o programa velho
-TELA = (AQUI / "interface.html").read_bytes()
+TELA = (AQUI / "index.html").read_bytes()
 
 
 def itens_da_tela(estado):
     """A descrição aparece como vai para o YouTube, para o Copiar levar tudo."""
     itens = dict(estado.get("itens", {}))
     if itens.get("descricao"):
-        itens["descricao"] = estudio.descricao_completa(itens["descricao"], estado.get("capitulos"),
+        itens["descricao"] = studio.descricao_completa(itens["descricao"], estado.get("capitulos"),
                                                         situacao["perfil"])
     return itens
 
@@ -499,7 +506,7 @@ def limpar_caches(video):
     """O tamanho não muda ao girar, então as imagens guardadas precisam sair na mão."""
     nome = f"{video.stem}_{video.stat().st_size}"
     for pasta, padrao in ((situacao["raiz"] / "edicao" / "_sistema" / "previas", nome + ".*"),
-                          (AQUI / "cache", nome + ".visao.txt")):
+                          (USUARIO / "cache", nome + ".visao.txt")):
         for arq in pasta.glob("*"):
             if arq.match(padrao) or arq.name == padrao:
                 arq.unlink()
@@ -508,117 +515,117 @@ def limpar_caches(video):
 def mudar_giro(video, matriz, info, **marca):
     """Guarda a marcação original antes de escrever no arquivo."""
     nome = video.name
-    antes = projeto.giros(situacao["projeto"]).get(nome, {})
+    antes = project.giros(situacao["projeto"]).get(nome, {})
     dados = {"original": antes.get("original") or info[1].hex(), "vez": antes.get("vez", 0) + 1,
              **marca}
-    projeto.anotar_giro(situacao["projeto"], nome, dados)
-    giro.gravar(video, info[0], matriz)
+    project.anotar_giro(situacao["projeto"], nome, dados)
+    rotation.gravar(video, info[0], matriz)
     limpar_caches(video)
 
 
 def endireitar(videos):
     """Pré-processamento: deita os vídeos de celular marcados como "em pé"."""
     for video in map(Path, videos):
-        andamento.verificar()  # entre um vídeo e outro, nunca no meio da gravação
+        progress.verificar()  # entre um vídeo e outro, nunca no meio da gravação
         if video.suffix.lower() not in (".mp4", ".mov", ".m4v") or \
-                video.name in projeto.giros(situacao["projeto"]):
+                video.name in project.giros(situacao["projeto"]):
             continue  # já mexido: não refaz o que o dono desfez
-        info = giro.ler(video)
-        if giro.em_pe(info):
-            mudar_giro(video, giro.DEITADO, info, desfeito=False)
+        info = rotation.ler(video)
+        if rotation.em_pe(info):
+            mudar_giro(video, rotation.DEITADO, info, desfeito=False)
             print(f"Vídeo virado para horizontal: {video.name}")
 
 
 def girar(nome, desfazer):
-    video = Path(projeto.achar_video(situacao["raiz"], Path(nome).name))
-    info = giro.ler(video)
+    video = Path(project.achar_video(situacao["raiz"], Path(nome).name))
+    info = rotation.ler(video)
     if not info:
         raise RuntimeError("Só dá para girar vídeos MP4 ou MOV.")
     if not situacao["projeto"]:
         anotar()
     if desfazer:
-        original = bytes.fromhex(projeto.giros(situacao["projeto"])[video.name]["original"])
+        original = bytes.fromhex(project.giros(situacao["projeto"])[video.name]["original"])
         mudar_giro(video, original, info, desfeito=True)
     else:
-        mudar_giro(video, giro.DEITADO if giro.em_pe(info) else giro.de_cabeca_para_baixo(info),
+        mudar_giro(video, rotation.DEITADO if rotation.em_pe(info) else rotation.de_cabeca_para_baixo(info),
                    info, desfeito=False)
 
 
 def mudar_perfil(ident):
     """Vale para o projeto aberto; os próximos projetos começam com o último escolhido."""
-    perfis.escolher(ident)
+    profiles.escolher(ident)
     if not situacao["videos"]:
         return
-    if perfis.pasta(ident).name != perfil_atual():  # as músicas são do perfil
-        situacao["sons"] = perfis.sons_padrao(ident, pasta_musicas())
+    if profiles.pasta(ident).name != perfil_atual():  # as músicas são do perfil
+        situacao["sons"] = profiles.sons_padrao(ident, pasta_musicas())
         if situacao["projeto"]:
-            projeto.anotar_sons(situacao["projeto"], situacao["sons"])
-    situacao["perfil"] = perfis.pasta(ident).name
+            project.anotar_sons(situacao["projeto"], situacao["sons"])
+    situacao["perfil"] = profiles.pasta(ident).name
     if situacao["projeto"]:
         anotar()
     pasta = situacao["pasta"]
-    estado = estudio.carregar(pasta) if pasta else None
+    estado = studio.carregar(pasta) if pasta else None
     if estado and estado.get("itens", {}).get("descricao"):  # o texto fixo muda junto
-        estudio.gravar_texto(pasta, "descricao", estado["itens"]["descricao"], situacao["perfil"])
+        studio.gravar_texto(pasta, "descricao", estado["itens"]["descricao"], situacao["perfil"])
 
 
 def acao_perfil(dados):
     """Tela de Configurações. -> perfil que a tela deve mostrar"""
     op, ident = dados.get("op"), dados.get("id", "")
     if op == "criar":
-        return perfis.criar(dados.get("nome", ""), ident if dados.get("copiar") else None)
+        return profiles.criar(dados.get("nome", ""), ident if dados.get("copiar") else None)
     if op == "excluir":
-        perfis.excluir(ident)
-        return perfis.PADRAO
+        profiles.excluir(ident)
+        return profiles.PADRAO
     if op == "salvar":
-        perfis.salvar(ident, dados.get("perfil", {}))
+        profiles.salvar(ident, dados.get("perfil", {}))
         if "sons" in dados:
-            perfis.salvar_sons(ident, dados["sons"])
+            profiles.salvar_sons(ident, dados["sons"])
     elif op == "interpretar":
-        perfis.interpretar(esteira.carregar_config(), ident)
+        profiles.interpretar(pipeline.carregar_config(), ident)
     elif op == "arquivo":  # imagem nova (sem elemento) ou troca do arquivo de um
         if caminho := escolher_arquivo_do_perfil(dados.get("fonte")):
-            perfis.usar_arquivo(esteira.carregar_config(), ident, dados.get("elemento"), caminho)
+            profiles.usar_arquivo(pipeline.carregar_config(), ident, dados.get("elemento"), caminho)
     elif op == "texto":
-        perfis.novo_texto(ident)
+        profiles.novo_texto(ident)
     elif op == "fonte_padrao":
-        perfis.fonte_padrao(ident, dados.get("elemento"))
+        profiles.fonte_padrao(ident, dados.get("elemento"))
     elif op == "remover":
-        perfis.remover(ident, dados.get("elemento"))
+        profiles.remover(ident, dados.get("elemento"))
     elif op == "musica_add":
         for caminho in escolher_musicas():
-            perfis.adicionar_musica(ident, caminho)
+            profiles.adicionar_musica(ident, caminho)
     elif op == "musica_remover":
-        perfis.remover_musica(ident, dados.get("musica"))
+        profiles.remover_musica(ident, dados.get("musica"))
     else:
         raise RuntimeError("Ação desconhecida.")
-    return perfis.pasta(ident).name
+    return profiles.pasta(ident).name
 
 
 def video_final():
-    estado = estudio.carregar(situacao["pasta"]) if situacao["pasta"] else None
+    estado = studio.carregar(situacao["pasta"]) if situacao["pasta"] else None
     arq = Path(estado["final"]) if estado and estado.get("final") else None
     return arq if arq and arq.is_file() else None
 
 
 def ver_estado():
     # lido antes dos arquivos: se a tarefa já acabou, o que vem depois é o resultado final
-    agora, ocupado, aviso = andamento.ver(), situacao["ocupado"], situacao["aviso"]
+    agora, ocupado, aviso = progress.ver(), situacao["ocupado"], situacao["aviso"]
     pasta = situacao["pasta"]
-    estado = (estudio.carregar(pasta) if pasta else None) or {}
-    roteiro = caminhos.arq(pasta, "roteiro.md") if pasta else None
-    relatorio = caminhos.arq(pasta, "relatorio.md") if pasta else None
+    estado = (studio.carregar(pasta) if pasta else None) or {}
+    roteiro = paths.arq(pasta, "roteiro.md") if pasta else None
+    relatorio = paths.arq(pasta, "relatorio.md") if pasta else None
     return {**ver_video(pasta), "etapas": etapas(estado),
             "projeto": situacao["projeto"].name if situacao["projeto"] else "",
             "incompleta": incompleta() and not ocupado,
             "thumb_data": data_thumb(pasta, estado), "legendas": ver_legendas(pasta), "arquivos": arquivos(),
             "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "versoes": ver_versoes(), "tempo": ver_tempo(pasta, estado),
-            "perfis": perfis.listar(), "cadeado": projeto.cadeado(situacao["projeto"]),
-            "trilha": ver_trilha(pasta), "modo": modo_atual(), "modos": [[k, n, pronto] for k, (n, pronto) in modos.MODOS.items()],
+            "perfis": profiles.listar(), "cadeado": project.cadeado(situacao["projeto"]),
+            "trilha": ver_trilha(pasta), "modo": modo_atual(), "modos": [[k, n, pronto] for k, (n, pronto) in modes.MODOS.items()],
             "perfil": perfil_atual(),
             "sons": ver_sons(sons_do_video(), perfil_atual()) if situacao["videos"] else None,
             "ocupado": ocupado, "andamento": agora, "aviso": aviso, "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
-            "xml": str(caminhos.arq(pasta, "timeline.fcpxml")) if pasta else "",
+            "xml": str(paths.arq(pasta, "timeline.fcpxml")) if pasta else "",
             "pasta": str(pasta or ""), "itens": itens_da_tela(estado),
             "final": {"arquivo": Path(estado["final"]).name, "duracao": estado["duracao_final"],
                       "data": video_final().stat().st_mtime if video_final() else 0}
@@ -685,7 +692,7 @@ class Pagina(BaseHTTPRequestHandler):
         """Vídeos ignorados."""
         url = urlsplit(self.path)
         partes = [unquote(p) for p in url.path.split("/")[1:]]
-        cfg = esteira.carregar_config()
+        cfg = pipeline.carregar_config()
         if partes[0] in ("ign_quadro", "ign_video", "ign_leve"):
             video = ignorado(url.query)
             if partes[0] == "ign_video":
@@ -713,41 +720,41 @@ class Pagina(BaseHTTPRequestHandler):
         if self.path == "/":
             return self.responder(TELA, "text/html; charset=utf-8")
         if self.path == "/logs":
-            return self.responder({"texto": registro.ler()})
+            return self.responder({"texto": logger.ler()})
         if self.path == "/estado":
             return self.responder(ver_estado())
         url = urlsplit(self.path)
         if url.path == "/perfil_elemento":
             q = parse_qs(url.query)
             try:
-                arq = perfis.imagem_de(q.get("id", [""])[0], q.get("el", [""])[0])
+                arq = profiles.imagem_de(q.get("id", [""])[0], q.get("el", [""])[0])
                 return self.responder(arq.read_bytes(), "image/png")
             except Exception:
                 return self.responder({}, codigo=404)
         if url.path == "/musica":
             q = parse_qs(url.query)
             ident, chave = q.get("perfil", [""])[0], q.get("id", [""])[0]
-            arq = next((m["arquivo"] for m in perfis.biblioteca(ident, pasta_musicas())
+            arq = next((m["arquivo"] for m in profiles.biblioteca(ident, pasta_musicas())
                         if m["id"] == chave), None)
             return self.transmitir(arq) if arq else self.responder({}, codigo=404)
         if url.path == "/perfil":
             ident = parse_qs(url.query).get("id", [""])[0]
             try:
-                ident = perfis.pasta(ident).name
-                return self.responder({**perfis.ler(ident), "biblioteca": ver_sons(
-                    perfis.sons_padrao(ident, pasta_musicas()), ident)})
+                ident = profiles.pasta(ident).name
+                return self.responder({**profiles.ler(ident), "biblioteca": ver_sons(
+                    profiles.sons_padrao(ident, pasta_musicas()), ident)})
             except Exception as e:
                 traceback.print_exc()
                 return self.responder({"erro": str(e)}, codigo=500)
         if self.path.startswith("/imagem/") and situacao["pasta"]:
-            arq = caminhos.thumbs(situacao["pasta"]) / Path(unquote(self.path.split("?")[0])).name
+            arq = paths.thumbs(situacao["pasta"]) / Path(unquote(self.path.split("?")[0])).name
             if arq.suffix == ".jpg" and arq.exists():
                 return self.responder(arq.read_bytes(), "image/jpeg")
         if self.path.split("?")[0] == "/final_video" and video_final():
             return self.transmitir(video_final())
         if self.path.startswith("/quadro/") and situacao["pasta"]:
             try:
-                arq = cortes.quadro(esteira.carregar_config(), situacao["pasta"],
+                arq = cuts.quadro(pipeline.carregar_config(), situacao["pasta"],
                                     int(self.path.split("?")[0].split("/")[2]))
                 return self.responder(arq.read_bytes(), "image/jpeg")
             except Exception:
@@ -760,7 +767,7 @@ class Pagina(BaseHTTPRequestHandler):
                 return self.responder({}, codigo=404)
         if self.path.startswith("/previa/") and situacao["pasta"]:
             try:
-                arq = cortes.previa(esteira.carregar_config(), situacao["pasta"],
+                arq = cuts.previa(pipeline.carregar_config(), situacao["pasta"],
                                     int(self.path.split("?")[0].split("/")[2]))
                 return self.responder(arq.read_bytes(), "video/mp4")
             except Exception:
@@ -776,17 +783,17 @@ class Pagina(BaseHTTPRequestHandler):
             return self.responder({"erro": "Pedido grande demais."}, codigo=413)
         dados = json.loads(self.rfile.read(tamanho) or b"{}")
         if self.path == "/cancelar":  # tem de passar mesmo com a tarefa ocupando a trava
-            andamento.cancelar()
+            progress.cancelar()
             return self.responder(ver_estado())
         if not trava.acquire(blocking=False):
             return self.responder({"erro": "Aguarde a tarefa atual terminar."}, codigo=409)
         situacao["erro"] = situacao["aviso"] = ""
         if self.path == "/perfil_previa":  # testa o que está no formulário, sem salvar
             try:
-                cfg = esteira.carregar_config()
-                perfil, pasta_do_perfil = perfis.rascunho(cfg, dados.get("id", ""),
+                cfg = pipeline.carregar_config()
+                perfil, pasta_do_perfil = profiles.rascunho(cfg, dados.get("id", ""),
                                                           dados.get("perfil", {}))
-                return self.responder(camadas.exemplo(cfg, perfil, pasta_do_perfil), "image/jpeg")
+                return self.responder(thumbnail.exemplo(cfg, perfil, pasta_do_perfil), "image/jpeg")
             except Exception as e:
                 traceback.print_exc()
                 return self.responder({"erro": str(e)}, codigo=400)
@@ -804,11 +811,11 @@ class Pagina(BaseHTTPRequestHandler):
             try:
                 videos = escolher_videos()
                 if videos:
-                    pasta = estudio.ultimo_projeto(videos)  # valida a seleção
-                    raiz = esteira.raiz(videos)
-                    situacao.update(raiz=raiz, videos=videos, pasta=pasta, perfil=perfis.ultimo(),
+                    pasta = studio.ultimo_projeto(videos)  # valida a seleção
+                    raiz = pipeline.raiz(videos)
+                    situacao.update(raiz=raiz, videos=videos, pasta=pasta, perfil=profiles.ultimo(),
                                     sons=None, modo=None,
-                                    projeto=projeto.achar(raiz, videos))
+                                    projeto=project.achar(raiz, videos))
                     if situacao["projeto"]:
                         abrir_projeto(situacao["projeto"])
                     elif pasta:
@@ -827,13 +834,13 @@ class Pagina(BaseHTTPRequestHandler):
             finally:
                 trava.release()
         elif self.path == "/adicionar" and situacao["raiz"]:
-            livres = projeto.de_fora(situacao["raiz"], situacao["videos"])
+            livres = project.de_fora(situacao["raiz"], situacao["videos"])
             novos = [str(situacao["raiz"] / n) for n in dados.get("nomes", []) if n in livres]
             if novos:
                 situacao["videos"] = situacao["videos"] + novos
                 situacao["ocupado"] = "Começando..."
                 acao = {"acao": "video" if situacao["pasta"] else "tudo"}
-                andamento.iniciar()
+                progress.iniciar()
                 threading.Thread(target=executar, args=(acao,), daemon=True).start()
             else:
                 situacao["erro"] = "Marque ao menos um vídeo."
@@ -842,9 +849,9 @@ class Pagina(BaseHTTPRequestHandler):
             try:
                 nome = Path(dados["nome"]).name
                 if self.path == "/ign_revisar":
-                    projeto.revisar(situacao["projeto"], nome)
+                    project.revisar(situacao["projeto"], nome)
                 else:
-                    cortes.devolver_video(situacao["pasta"], nome)
+                    cuts.devolver_video(situacao["pasta"], nome)
             except Exception as e:
                 situacao["erro"] = str(e)
             finally:
@@ -852,12 +859,12 @@ class Pagina(BaseHTTPRequestHandler):
         elif self.path == "/final" and situacao["pasta"]:
             try:
                 video = escolher_final()
-                if video and Path(video).name in projeto.nomes(situacao["videos"]):
+                if video and Path(video).name in project.nomes(situacao["videos"]):
                     raise RuntimeError("Escolha o vídeo exportado do DaVinci, não uma gravação bruta.")
                 if video:
-                    projeto.anotar_final(situacao["projeto"], video)
+                    project.anotar_final(situacao["projeto"], video)
                     situacao["ocupado"] = "Começando..."
-                    andamento.iniciar()
+                    progress.iniciar()
                     threading.Thread(target=executar, args=({"acao": "publicar", "video": video},),
                                      daemon=True).start()
                 else:
@@ -902,7 +909,7 @@ class Pagina(BaseHTTPRequestHandler):
                     if not 0.5 <= minutos < total:
                         raise RuntimeError(f"Escolha entre 0,5 min e menos que o material ({total:.1f} min).")
                 anotar()
-                projeto.escolher_alvo(situacao["projeto"], minutos, dados.get("tipo", "custom"))
+                project.escolher_alvo(situacao["projeto"], minutos, dados.get("tipo", "custom"))
             except Exception as e:
                 situacao["erro"] = str(e)
             finally:
@@ -916,14 +923,14 @@ class Pagina(BaseHTTPRequestHandler):
                 trava.release()
         elif self.path == "/remover" and situacao["pasta"]:
             try:
-                estudio.remover_pedido(situacao["pasta"], dados["tipo"], int(dados["indice"]))
+                studio.remover_pedido(situacao["pasta"], dados["tipo"], int(dados["indice"]))
             except Exception as e:
                 situacao["erro"] = str(e)
             finally:
                 trava.release()
         elif self.path == "/cadeado" and situacao["projeto"]:
             try:
-                projeto.travar(situacao["projeto"], dados.get("fechado"))
+                project.travar(situacao["projeto"], dados.get("fechado"))
             except Exception as e:
                 situacao["erro"] = str(e)
             finally:
@@ -956,9 +963,9 @@ class Pagina(BaseHTTPRequestHandler):
         elif self.path in ("/cortes", "/revisado", "/davinci", "/gimp") and situacao["pasta"]:
             try:
                 if self.path == "/cortes":
-                    cortes.alternar(situacao["pasta"], int(dados["id"]))
+                    cuts.alternar(situacao["pasta"], int(dados["id"]))
                 elif self.path == "/revisado":
-                    cortes.revisar(situacao["pasta"], int(dados["id"]))
+                    cuts.revisar(situacao["pasta"], int(dados["id"]))
                 elif self.path == "/gimp":
                     abrir_gimp(situacao["pasta"])
                 else:
@@ -970,7 +977,7 @@ class Pagina(BaseHTTPRequestHandler):
         elif self.path == "/acao" and situacao["videos"] and \
                 (dados.get("acao") in ("tudo", "video") or situacao["pasta"]):
             situacao["ocupado"] = "Começando..."
-            andamento.iniciar()
+            progress.iniciar()
             threading.Thread(target=executar, args=(dados,), daemon=True).start()
         else:
             situacao["erro"] = "Selecione os vídeos e gere o vídeo primeiro."
@@ -982,8 +989,10 @@ class Pagina(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    registro.instalar()
-    perfis.garantir()  # uma vez só, antes de a tela pedir o estado em paralelo
+    migration.mover()  # antes de tudo: os logs já são gravados em user/
+    logger.instalar()
+    pipeline.carregar_config()  # cria user/config.json na primeira vez
+    profiles.garantir()  # uma vez só, antes de a tela pedir o estado em paralelo
     print(f"Video Agent Suite v{VERSAO}")
     servidor = ThreadingHTTPServer(("127.0.0.1", PORTA), Pagina)
     print(f"Interface em http://127.0.0.1:{PORTA} (feche esta janela para sair)")

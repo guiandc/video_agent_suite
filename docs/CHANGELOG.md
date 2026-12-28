@@ -2,6 +2,10 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.25.3 (27/12/2026)
+- Pastas reorganizadas: código em `src/`, documentos em `docs/`, e tudo o que é do usuário em `user/`. Na primeira abertura, o programa move `config.json`, `perfis`, `musicas`, `cache` e `logs` para lá. A versão passa a ficar no `pyproject.toml`.
+- Para voltar a uma versão anterior a esta, é preciso devolver esses itens à raiz com os nomes antigos.
+
 ## 1.25.2 (27/12/2026)
 - Removido o `config.exemplo.json`. Se não existir `config.json`, o programa cria um com os valores iniciais. Um `config.json` existente não muda.
 

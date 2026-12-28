@@ -1,4 +1,5 @@
 @echo off
 cd /d "%~dp0"
-python interface.py
+set "PYTHONPATH=%~dp0src"
+python -m web.server
 pause

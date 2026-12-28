@@ -1,7 +1,7 @@
 """Sem IA: mede o áudio para achar hesitações longas e comparar takes."""
 import array, difflib, math, re, unicodedata
 from functools import lru_cache
-from .comum import rodar
+from utils.common import rodar
 
 Q = 0.02  # quadro de 20 ms
 

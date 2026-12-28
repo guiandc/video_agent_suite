@@ -1,7 +1,8 @@
 __pycache__/
 *.pyc
 
-# arquivos pessoais e gerados
+# arquivos pessoais e gerados (os de antes da v1.25.3 continuam aqui por segurança)
+user/
 cache/
 saida/
 musicas/*

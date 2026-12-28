@@ -1,7 +1,7 @@
 """Usa um modelo com visão para descrever o que aparece em cada arquivo."""
 import base64
 from pathlib import Path
-from .comum import rodar, perguntar_ia
+from utils.common import rodar, perguntar_ia
 
 
 def descrever(cfg, video, duracao, cache):

@@ -2,8 +2,8 @@
 import base64, json, re, shutil, struct, tempfile, zipfile
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
-from .comum import rodar, perguntar_ia
-from . import caminhos
+from utils.common import rodar, perguntar_ia
+from core import paths
 
 L, A = 1920, 1080
 
@@ -125,11 +125,11 @@ def montar(cfg, perfil, plano, quadro, pasta_perfil, pasta, nome, elementos):
     with tempfile.TemporaryDirectory() as temp:
         lista, junto = compor(cfg, perfil, plano, quadro, pasta_perfil, Path(temp), elementos)
         rodar([cfg["ffmpeg"], "-y", "-i", junto, "-q:v", "2",
-               caminhos.thumbs(pasta, True) / f"{nome}.jpg"])
-        destino = caminhos.camadas(pasta, nome, True)
+               paths.thumbs(pasta, True) / f"{nome}.jpg"])
+        destino = paths.camadas(pasta, nome, True)
         for _, arq, _, _ in lista:  # o resto da pasta temporária é descartado
             shutil.copy(arq, destino / arq.name)
-        escrever_ora(caminhos.ora(pasta, nome), lista, junto, cfg)
+        escrever_ora(paths.ora(pasta, nome), lista, junto, cfg)
 
 
 def compor(cfg, perfil, plano, quadro, pasta_perfil, trabalho, elementos):

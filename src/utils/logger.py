@@ -1,8 +1,8 @@
-"""Guarda em logs/ tudo o que o programa escreve na janela preta, com o horário."""
+"""Guarda em user/logs/ tudo o que o programa escreve na janela preta, com o horário."""
 import sys, threading, time
-from pathlib import Path
+from utils.common import USUARIO
 
-PASTA = Path(__file__).resolve().parent.parent / "logs"
+PASTA = USUARIO / "logs"
 trava = threading.Lock()
 
 
@@ -19,7 +19,7 @@ class Copia:
         if self.original:
             self.original.write(texto)
         with trava:
-            PASTA.mkdir(exist_ok=True)
+            PASTA.mkdir(parents=True, exist_ok=True)
             with arquivo().open("a", encoding="utf-8", errors="replace") as f:
                 for parte in texto.splitlines(True):
                     if self.inicio:
