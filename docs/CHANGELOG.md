@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.25.4 (28/12/2026)
+- O `server.py` foi dividido por assunto em `src/web/`. Nada muda no uso.
+
 ## 1.25.3 (27/12/2026)
 - Pastas reorganizadas: código em `src/`, documentos em `docs/`, e tudo o que é do usuário em `user/`. Na primeira abertura, o programa move `config.json`, `perfis`, `musicas`, `cache` e `logs` para lá. A versão passa a ficar no `pyproject.toml`.
 - Para voltar a uma versão anterior a esta, é preciso devolver esses itens à raiz com os nomes antigos.
