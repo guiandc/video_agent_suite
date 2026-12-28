@@ -125,7 +125,7 @@ def montar(m):
         else:
             pos = max((i + 1 for i, c in enumerate(clipes)
                        if ordem.index(c["video"]) < ordem.index(r["video"])), default=0)
-        clipes.insert(pos, {**r, "destaques": []})
+        clipes.insert(pos, {"visao": "", **r, "destaques": []})  # o cortado não tem descrição
     return clipes
 
 

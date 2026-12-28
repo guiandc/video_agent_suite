@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.25.5 (28/12/2026)
+- Corrigida a falha da trilha (`KeyError: 'visao'`) depois de devolver ao vídeo um corte sem fala.
+
 ## 1.25.4 (28/12/2026)
 - O `server.py` foi dividido por assunto em `src/web/`. Nada muda no uso.
 
