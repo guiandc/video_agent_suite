@@ -35,7 +35,7 @@ summary{cursor:pointer;font-weight:bold}
 .corte.voltou{border-left:4px solid #4ccb7a}.corte button{margin:4px 8px 0 0;padding:6px 10px}.corte.revisado{opacity:.65}
 .mini{position:relative;width:160px;flex:none;align-self:flex-start;cursor:pointer}.mini img{width:160px;height:90px;object-fit:cover;cursor:pointer}
 .mini span{position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:#000a;display:flex;align-items:center;justify-content:center}
-nav #davinci{justify-content:center;border:1px solid #4f7cff;border-radius:10px;margin-top:6px}.giros{display:flex;gap:6px;margin:4px 0 0}.giros .chip{font-size:11px;padding:2px 8px}
+.giros{display:flex;gap:6px;margin:4px 0 0}.giros .chip{font-size:11px;padding:2px 8px}
 #tira{margin-top:14px}#quadro_final{display:block;width:100%;max-height:52vh;background:#000;border-radius:10px}#quadro_final[hidden]{display:none}
 #barra{height:34px;position:relative;border-radius:8px;background:#2a2f3a;cursor:crosshair;touch-action:none;user-select:none}
 #barra u{position:absolute;top:0;bottom:0;width:3px;background:#ffd24d;pointer-events:none}#tira_hora{text-align:center;font-size:12px;margin:4px 0}
@@ -50,10 +50,10 @@ nav #davinci{justify-content:center;border:1px solid #4f7cff;border-radius:10px;
 .selo{position:absolute;right:14px;top:14px;background:#000b;color:#4ccb7a;font-size:11px;border-radius:6px;padding:2px 7px;pointer-events:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}button.chip{background:none;border:1px solid #444c5c;color:#ddd;padding:6px 12px}
 button.chip.marcado{background:#2c3a63;border-color:#4f7cff}.campo{background:#15171c;color:#eee;border:1px solid #444;border-radius:8px;padding:6px}
-nav #abrir_pasta{order:1;margin-top:auto;border:1px solid #333a48;border-radius:10px;padding:10px;color:#ccc}
-nav #abrir_pasta:hover{border-color:#4f7cff;background:#222734}
-#abrir_pasta span{flex:1;min-width:0;display:flex;flex-direction:column}#abrir_pasta b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#abrir_pasta i{font-style:normal;color:#777}
+nav #davinci{margin-top:auto}nav #davinci:disabled{opacity:.4;cursor:default}nav #davinci,nav #abrir_pasta{order:1;border:1px solid #333a48;border-radius:10px;padding:10px;color:#ccc}
+nav #davinci:enabled:hover,nav #abrir_pasta:hover{border-color:#4f7cff;background:#222734}
+#davinci span,#abrir_pasta span{flex:1;min-width:0;display:flex;flex-direction:column}#davinci b,#abrir_pasta b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#davinci i,#abrir_pasta i{font-style:normal;color:#777}
 .versao{color:#666;font-size:11px}
 svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #abrir_config svg{display:block;width:20px;height:20px}
@@ -106,6 +106,9 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  <label for="perfil_projeto">Perfil</label>
  <div class="escolha_perfil"><select id="perfil_projeto" title="Vale para a próxima thumbnail e para a descrição"></select><button class="chip so_icone" id="editar_perfil" title="Editar este perfil" aria-label="Editar este perfil"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg></button></div>
  <details id="versoes" hidden><summary title="Versões deste projeto"></summary><div></div></details>
+ <button id="davinci" title="Abrir a linha do tempo no DaVinci Resolve">
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 5h18v14H3zM10 9l5 3-5 3z"/></svg>
+  <span><small>Abrir no</small><b>DaVinci</b></span><i>↗</i></button>
  <button id="abrir_pasta" title="Abrir a pasta no explorador">
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"/></svg>
   <span><small>Pasta do projeto</small><b id="nome_pasta"></b></span><i>↗</i></button>
@@ -183,9 +186,9 @@ const telas={
  thumbnail:{nome:"Thumbnail",item:"thumbnail",semchat:true}};
 let escolha=null,idioma="pt",tela="arquivos",estado=null,rascunhos={},enviado=null,desenhado="",partes={},ultima_linha="";
 for(const k in telas){const b=document.createElement("button"),i=document.createElement("span");b.append(i,telas[k].nome);b.dataset.tela=k;b.onclick=()=>abrir(k);
- if(k=="final"){const d=document.createElement("button");d.id="davinci";d.textContent="Abrir no DaVinci";d.onclick=abrirDavinci;menu.append(d)} // fecha a Edição
  if(k=="arquivos"||k=="final"){const s=document.createElement("small");s.className="etapa";s.textContent=k=="final"?"2. Publicação":"1. Edição";menu.append(s)}
  menu.append(b)}
+davinci.onclick=abrirDavinci;
 function abrir(k){pararMusica();rascunhos[tela]=pedido.value;tela=k;pedido.value=rascunhos[k]||"";desenhado="";erro.textContent="";mostrar(estado)}
 
 async function enviar(url,dados){
@@ -276,7 +279,8 @@ function mostrar(e){
   x.onclick=()=>enviar("/remover",{tipo:t.item,indice:n});b.append(s,x);historico.append(b)});
  historico.scrollTop=historico.scrollHeight;
  document.querySelectorAll("main button:not(#parar):not(.copiar)").forEach(b=>b.disabled=!!e.ocupado);
- davinci.disabled=!!e.ocupado||!e.pasta;if(tela=="sons")recarregar.disabled=!!e.ocupado||!e.trilha;marca.disabled=!!e.ocupado;
+ davinci.disabled=!!e.ocupado||!e.cortes; // só com algo processado
+ if(tela=="sons")recarregar.disabled=!!e.ocupado||!e.trilha;marca.disabled=!!e.ocupado;
 }
 // fica fora do redesenho geral: o relógio anda a cada atualização
 function desenharAndamento(e){
