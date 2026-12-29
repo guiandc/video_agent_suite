@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.25.6 (29/12/2026)
+- "Abrir no DaVinci" passou a ser um botão só, no menu lateral, no fim da seção Edição. Saiu das telas Vídeo e Trilha.
+
 ## 1.25.5 (28/12/2026)
 - Corrigida a falha da trilha (`KeyError: 'visao'`) depois de devolver ao vídeo um corte sem fala.
 

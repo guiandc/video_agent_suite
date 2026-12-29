@@ -35,7 +35,7 @@ summary{cursor:pointer;font-weight:bold}
 .corte.voltou{border-left:4px solid #4ccb7a}.corte button{margin:4px 8px 0 0;padding:6px 10px}.corte.revisado{opacity:.65}
 .mini{position:relative;width:160px;flex:none;align-self:flex-start;cursor:pointer}.mini img{width:160px;height:90px;object-fit:cover;cursor:pointer}
 .mini span{position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:#000a;display:flex;align-items:center;justify-content:center}
-#davinci{margin-bottom:4px}.giros{display:flex;gap:6px;margin:4px 0 0}.giros .chip{font-size:11px;padding:2px 8px}
+nav #davinci{justify-content:center;border:1px solid #4f7cff;border-radius:10px;margin-top:6px}.giros{display:flex;gap:6px;margin:4px 0 0}.giros .chip{font-size:11px;padding:2px 8px}
 #tira{margin-top:14px}#quadro_final{display:block;width:100%;max-height:52vh;background:#000;border-radius:10px}#quadro_final[hidden]{display:none}
 #barra{height:34px;position:relative;border-radius:8px;background:#2a2f3a;cursor:crosshair;touch-action:none;user-select:none}
 #barra u{position:absolute;top:0;bottom:0;width:3px;background:#ffd24d;pointer-events:none}#tira_hora{text-align:center;font-size:12px;margin:4px 0}
@@ -125,12 +125,10 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
   </div>
   <div id="aba_sons">
    <p><small>Vale só para este vídeo. A trilha é processada à parte e não mexe nos cortes.</small></p>
-   <button class="chip" id="s_davinci">Abrir no DaVinci</button>
    <div id="sons_video"></div>
    <div class="linha_sons"><button class="chip" id="s_adicionar">+ Músicas</button><button class="chip" id="s_padrao">Salvar como padrão do perfil</button><button class="chip" id="s_restaurar">Voltar ao padrão</button></div>
   </div>
   <div id="aba_video">
-   <button id="davinci">Abrir no DaVinci</button>
    <details><summary id="t_tempo"></summary><div id="tempo_video"></div></details>
    <details><summary id="t_ignorados"></summary><div id="ignorados"></div></details>
    <details><summary id="t_cortes"></summary><div id="cortes"></div></details>
@@ -185,6 +183,7 @@ const telas={
  thumbnail:{nome:"Thumbnail",item:"thumbnail",semchat:true}};
 let escolha=null,idioma="pt",tela="arquivos",estado=null,rascunhos={},enviado=null,desenhado="",partes={},ultima_linha="";
 for(const k in telas){const b=document.createElement("button"),i=document.createElement("span");b.append(i,telas[k].nome);b.dataset.tela=k;b.onclick=()=>abrir(k);
+ if(k=="final"){const d=document.createElement("button");d.id="davinci";d.textContent="Abrir no DaVinci";d.onclick=abrirDavinci;menu.append(d)} // fecha a Edição
  if(k=="arquivos"||k=="final"){const s=document.createElement("small");s.className="etapa";s.textContent=k=="final"?"2. Publicação":"1. Edição";menu.append(s)}
  menu.append(b)}
 function abrir(k){pararMusica();rascunhos[tela]=pedido.value;tela=k;pedido.value=rascunhos[k]||"";desenhado="";erro.textContent="";mostrar(estado)}
@@ -277,7 +276,7 @@ function mostrar(e){
   x.onclick=()=>enviar("/remover",{tipo:t.item,indice:n});b.append(s,x);historico.append(b)});
  historico.scrollTop=historico.scrollHeight;
  document.querySelectorAll("main button:not(#parar):not(.copiar)").forEach(b=>b.disabled=!!e.ocupado);
- davinci.disabled=s_davinci.disabled=!!e.ocupado||!e.pasta;if(tela=="sons")recarregar.disabled=!!e.ocupado||!e.trilha;marca.disabled=!!e.ocupado;
+ davinci.disabled=!!e.ocupado||!e.pasta;if(tela=="sons")recarregar.disabled=!!e.ocupado||!e.trilha;marca.disabled=!!e.ocupado;
 }
 // fica fora do redesenho geral: o relógio anda a cada atualização
 function desenharAndamento(e){
@@ -564,7 +563,6 @@ function assistir(src,reserva){tocador.onerror=()=>{if(reserva&&janela.hidden===
 function fechar(){tocador.onerror=null;janela.hidden=true;tocador.pause();tocador.removeAttribute("src")}
 janela.onclick=ev=>{if(ev.target!==tocador)fechar()};document.addEventListener("keydown",ev=>{if(ev.key=="Escape")fechar()});
 novo.onclick=()=>enviar("/videos",{});abrir_p.onclick=()=>enviar("/abrir",{});marca.onclick=()=>enviar("/fechar",{});
-davinci.onclick=s_davinci.onclick=abrirDavinci;
 const logs=registro.querySelector("pre");let relogio;
 async function atualizarLogs(){try{const t=(await (await fetch("/logs")).json()).texto;
  if(logs.textContent!==t){const noFim=logs.scrollTop+logs.clientHeight>=logs.scrollHeight-20||!logs.textContent;logs.textContent=t;if(noFim)logs.scrollTop=logs.scrollHeight}}catch{}}
