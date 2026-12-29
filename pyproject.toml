@@ -1,4 +1,4 @@
 [project]
 name = "video-agent-suite"
-version = "1.25.7"
+version = "1.25.8"
 requires-python = ">=3.11"

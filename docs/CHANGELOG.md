@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.25.8 (29/12/2026)
+- Vídeo longo não estoura mais o contexto do modelo no roteiro: as cenas são encurtadas no pedido à IA. O `roteiro.md` continua completo.
+
 ## 1.25.7 (29/12/2026)
 - O botão "Abrir no DaVinci" ganhou o visual do botão da pasta do projeto e fica junto dele, no rodapé do menu. Só habilita com um vídeo processado.
 

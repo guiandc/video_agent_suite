@@ -30,6 +30,19 @@ def agrupar(cortes, maximo=45):
     return cenas
 
 
+LIMITE = 24000  # caracteres enviados de uma vez, para caber no contexto de 16384
+
+
+def enxugar(cenas, linhas):
+    """Vídeo longo: cada cena vai encurtada, para a IA ainda ver todas num só pedido."""
+    if len("\n".join(linhas)) <= LIMITE:
+        return "\n".join(linhas)
+    cada = LIMITE // len(cenas) - 1
+    return "\n".join(
+        f'{n}. fala: {" ".join(c["fala"] for c in g if c["fala"]) or "(sem fala)"} '
+        f'| imagem: {g[0]["visao"] or "?"}'[:cada] for n, g in enumerate(cenas))
+
+
 def roteirizar(cfg, cortes, pasta):
     cenas = agrupar(cortes)
     linhas = [f'{n}. [{Path(g[0]["video"]).name}] imagem: {g[0]["visao"] or "?"} | fala: '
@@ -37,7 +50,7 @@ def roteirizar(cfg, cortes, pasta):
               for n, g in enumerate(cenas)]
     ordem, roteiro, mudancas = list(range(len(cenas))), "", []
     if cfg["usar_ia"]:
-        resposta = perguntar_ia(cfg, SISTEMA, "\n".join(linhas))
+        resposta = perguntar_ia(cfg, SISTEMA, enxugar(cenas, linhas))
         try:
             r = json.loads(re.search(r"\{.*\}", resposta, re.S).group(0))
             pedida = list(dict.fromkeys(n for n in r["ordem"]
