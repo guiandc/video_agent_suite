@@ -69,7 +69,8 @@ inglês; o código, a tela e os documentos continuam em português.
   do canal ou pessoais do dono.
 
 ## Estado atual (27/12/2026)
-- v1.25.8 (roteiro de vídeo longo cabe no contexto; falta o dono confirmar); v1.25.7 (botão do DaVinci no rodapé, como o da pasta); v1.25.6 (um só "Abrir no DaVinci", no menu); v1.25.5 (falha da trilha com corte devolvido); v1.25.4 (`server.py` dividido); v1.25.3 (reorganização das pastas; falta o dono testar no Windows); v1.25.2 (saiu o `config.exemplo.json`); v1.25.1 (saiu a pasta `estilo/`); v1.25.0 (saíram o `editar.bat` e o que só ele usava); v1.24.1 (limpeza); v1.24.0 (caminho das músicas); na v1.23.1, ⟳ com ponto amarelo na Trilha , sobre a v1.22.0 (aba Trilha depois de Vídeo), a v1.21.0 (trilha processada à parte) e a v1.20.0 (cadeado na thumbnail); testadas só com IA
+- v1.26.0 (material longo em três níveis; falta teste real; próximo: cortes por frase, silêncio
+  mantido em trecho próprio, aguardando o "pode fazer"); v1.25.8 (roteiro de vídeo longo cabe no contexto; falta o dono confirmar); v1.25.7 (botão do DaVinci no rodapé, como o da pasta); v1.25.6 (um só "Abrir no DaVinci", no menu); v1.25.5 (falha da trilha com corte devolvido); v1.25.4 (`server.py` dividido); v1.25.3 (reorganização das pastas; falta o dono testar no Windows); v1.25.2 (saiu o `config.exemplo.json`); v1.25.1 (saiu a pasta `estilo/`); v1.25.0 (saíram o `editar.bat` e o que só ele usava); v1.24.1 (limpeza); v1.24.0 (caminho das músicas); na v1.23.1, ⟳ com ponto amarelo na Trilha , sobre a v1.22.0 (aba Trilha depois de Vídeo), a v1.21.0 (trilha processada à parte) e a v1.20.0 (cadeado na thumbnail); testadas só com IA
   e Whisper simulados. Falta o dono ver no DaVinci se a música entra em faixa de áudio separada.
 - O dono aprovou a tela da v1.19.0 (testar thumbnail, salvar, play, voltar, lápis). Falta testar
   um vídeo real com a tela Sons (momento escolhido pelo Qwen e volume no DaVinci).

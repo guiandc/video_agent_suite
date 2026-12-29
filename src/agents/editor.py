@@ -95,6 +95,19 @@ def escrever_bloco(bloco, marcar=False):
     return "\n".join(linhas)
 
 
+def condensar(cfg, resumos, limite):
+    """Junta os resumos das partes; se não couberem, resume os resumos. Nada é cortado fora."""
+    while len(texto := "\n".join(resumos)) > limite and len(resumos) > 1:
+        grupos = [[]]
+        for r in resumos:
+            if grupos[-1] and len("\n".join(grupos[-1] + [r])) > LIMITE:
+                grupos.append([])
+            grupos[-1].append(r)
+        cada = max(200, limite // len(grupos))
+        resumos = [perguntar_ia(cfg, RESUMO, "\n".join(g))[:cada] for g in grupos]
+    return texto[:limite]
+
+
 def decidir(cfg, gravacoes):
     """gravacoes = [(nome, trechos)] em ordem cronológica. Devolve as frases de cada uma."""
     por_arquivo = []
@@ -113,7 +126,7 @@ def decidir(cfg, gravacoes):
         resumos = [perguntar_ia(cfg, RESUMO, escrever_bloco(b)) for b in blocos]
         cfg["resumos"] = resumos  # reaproveitado na sugestão de duração
         contexto = "RESUMO DO VLOG INTEIRO (só para contexto):\n" \
-                   + "\n".join(resumos)[:5000] + "\n\n"
+                   + condensar(cfg, resumos, 5000) + "\n\n"
     anterior = []
     for numero, bloco in enumerate(blocos, 1):
         progress.passo("Decidindo os cortes com o material inteiro"

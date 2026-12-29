@@ -1,6 +1,7 @@
 """Duração do vídeo: sugere tempos e, se houver alvo, tira as frases menos importantes."""
 import json, re
 from agents import editor
+from utils import progress
 from utils.common import perguntar_ia
 
 # minutos: mínimo, máximo e o valor usado enquanto a IA não sugere outro
@@ -81,23 +82,79 @@ def duracao_estimada(cfg, por_arquivo, duracoes):
     return total
 
 
+def planejar(cfg, resumos):
+    """Uma nota por parte do material: quanto ela merece do vídeo final."""
+    cada = max(80, 12000 // len(resumos))
+    usuario = "\n".join(f"Parte {n}: " + " ".join(r.split())[:cada] for n, r in enumerate(resumos, 1))
+    sistema = (
+        f"Você planeja um vlog longo, dividido em {len(resumos)} partes em ordem. Dê a cada parte "
+        "uma nota de 0 a 10 pelo quanto ela rende no vídeo final: assunto, novidade, emoção ou "
+        "humor. Parte parada ou repetitiva recebe nota baixa. Responda só com JSON, uma nota por "
+        "parte, na ordem: [7, 2, 9]")
+    notas = editor.lista_json(perguntar_ia(cfg, sistema, usuario))
+    if not notas or len(notas) != len(resumos) or \
+            not all(isinstance(n, (int, float)) for n in notas) or max(notas) <= 0:
+        print("  aviso: plano das partes ilegível; dividi o tempo pelo tamanho de cada uma")
+        return [1] * len(resumos)
+    return [min(10, max(0.5, n)) for n in notas]
+
+
+def repartir(total, pesos, tamanhos):
+    """Divide o tempo pelas notas e tamanhos; o que sobra de uma parte curta vai para as outras."""
+    cotas, abertas = [0] * len(tamanhos), [i for i, t in enumerate(tamanhos) if t > 0]
+    while abertas and total > 0:
+        soma = sum(pesos[i] * tamanhos[i] for i in abertas)
+        partes = {i: total * pesos[i] * tamanhos[i] / soma for i in abertas}
+        cheias = [i for i in abertas if partes[i] >= tamanhos[i]]
+        if not cheias:
+            for i in abertas:
+                cotas[i] = partes[i]
+            break
+        for i in cheias:
+            cotas[i] = tamanhos[i]
+            total -= tamanhos[i]
+            abertas.remove(i)
+    return cotas
+
+
 def encaixar(cfg, por_arquivo, duracoes):
     """Aproxima do alvo tirando frases inteiras, das menos importantes para as mais."""
     alvo = cfg.get("alvo_seg")
     if not alvo or not cfg["usar_ia"] or duracao_estimada(cfg, por_arquivo, duracoes) <= alvo * 1.1:
         return
-    mantidas = [f for frases in por_arquivo for f in frases
-                if f["acao"] in ("manter", "destaque") and not f.get("fixa")]
+    partes = editor.dividir([f for frases in por_arquivo for f in frases])  # as mesmas da limpeza
+    blocos = [[f for f in p if f["acao"] in ("manter", "destaque") and not f.get("fixa")]
+              for p in partes]
+    cotas = None
+    if len(partes) > 1:
+        progress.passo("Planejando o tempo de cada parte")
+        resumos = cfg.get("resumos") or [perguntar_ia(cfg, editor.RESUMO, editor.escrever_bloco(p))
+                                         for p in partes]
+        tamanhos = [sum(f["fim"] - f["inicio"] for f in b) for b in blocos]
+        falado = sum(tamanhos) * alvo / duracao_estimada(cfg, por_arquivo, duracoes)
+        cotas = repartir(falado, planejar(cfg, resumos), tamanhos)
     filas = []
-    for bloco in editor.dividir(mantidas):
+    for i, bloco in enumerate(blocos):
+        progress.passo("Encaixando no tempo escolhido"
+                       + (f" (parte {i + 1} de {len(blocos)})" if len(blocos) > 1 else ""))
+        if not bloco or cotas and tamanhos[i] <= cotas[i]:
+            continue
         sistema = (
             "Você encurta um vlog. Liste os números das frases que podem sair sem prejudicar o "
             "entendimento, da MENOS importante para a mais importante. Não liste frases que "
             "apresentam um assunto ou de que outras dependem. Responda só com JSON: [4, 9, 2]")
         lista = editor.lista_json(perguntar_ia(cfg, sistema,
                                                  editor.escrever_bloco(bloco))) or []
-        filas.append([bloco[n] for n in dict.fromkeys(
-            n for n in lista if isinstance(n, int) and 0 <= n < len(bloco))])
+        fila = [bloco[n] for n in dict.fromkeys(
+            n for n in lista if isinstance(n, int) and 0 <= n < len(bloco))]
+        sobra = tamanhos[i] - cotas[i] if cotas else 0
+        while sobra > 0 and fila:  # cada parte encurta até a sua cota
+            f = fila.pop(0)
+            f.update(acao="cortar", motivo="para caber no tempo escolhido")
+            sobra -= f["fim"] - f["inicio"]
+        filas.append(fila)
+    if duracao_estimada(cfg, por_arquivo, duracoes) <= alvo * 1.05:
+        return
     # alterna os blocos, para não esvaziar só o começo do vídeo
     while any(filas):
         for fila in filas:
