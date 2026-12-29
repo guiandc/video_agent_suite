@@ -47,3 +47,29 @@ def camadas(pasta, nome, criar=False):
 
 def ora(pasta, nome):
     return (Path(pasta) if antiga(pasta) else camadas(pasta, nome)) / f"{nome}.ora"
+
+
+FINAIS = (".mp4", ".mov", ".mkv", ".m4v")
+
+
+def saida(pasta, criar=False):
+    """output/ do projeto: o que o dono salva do DaVinci e do GIMP, e o vídeo exportado."""
+    pasta = Path(pasta)
+    destino = (pasta.parent if pasta.name == "edicao" else pasta.parent.parent) / "output"
+    if criar:
+        destino.mkdir(parents=True, exist_ok=True)
+    return destino
+
+
+def video_na_saida(pasta):
+    """O vídeo exportado mais recente, ou None."""
+    achados = [p for p in saida(pasta).glob("*") if p.is_file() and p.suffix.lower() in FINAIS]
+    return max(achados, key=lambda p: p.stat().st_mtime, default=None)
+
+
+def jpg(pasta, nome):
+    """A thumbnail: a exportada pelo GIMP em output/, se for mais nova que a gerada."""
+    gerada, exportada = thumbs(pasta) / nome, saida(pasta) / f"{Path(pasta).name}_{nome}"
+    if exportada.is_file() and gerada.is_file() and exportada.stat().st_mtime > gerada.stat().st_mtime:
+        return exportada
+    return gerada

@@ -31,6 +31,7 @@ def executar(dados):
                 situacao["videos"], pedido, situacao["pasta"],
                 lambda e: situacao.update(etapa=e), alvo,
                 project.tipo(situacao["projeto"]) if alvo else "full", situacao["projeto"].name)
+            paths.saida(situacao["pasta"], True)
             actions.anotar()
         if acao in ("video", "tudo", "tempo"):
             progress.passo()

@@ -1,5 +1,6 @@
 """Janelas do sistema: escolher arquivos e abrir pasta, DaVinci e GIMP."""
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -18,13 +19,14 @@ def escolher_videos():
     return [str(Path(v).resolve()) for v in saida.splitlines() if v]
 
 
-def escolher_final():
+def escolher_final(inicial=""):
     codigo = ("import sys,tkinter as tk;from tkinter import filedialog as f;r=tk.Tk();"
               "r.withdraw();r.attributes('-topmost',True);"
-              "a=f.askopenfilename(title='Selecione o vídeo final exportado',"
+              "a=f.askopenfilename(title='Selecione o vídeo final exportado',initialdir=sys.argv[1] or None,"
               "filetypes=[('Vídeos','*.mp4 *.mov *.mkv *.m4v')]);"
               "sys.stdout.buffer.write(str(a or '').encode('utf-8'))")
-    saida = subprocess.run([sys.executable, "-c", codigo], capture_output=True).stdout.decode("utf-8")
+    saida = subprocess.run([sys.executable, "-c", codigo, str(inicial)],
+                           capture_output=True).stdout.decode("utf-8")
     return str(Path(saida.strip()).resolve()) if saida.strip() else ""
 
 
@@ -77,12 +79,16 @@ def abrir_davinci(pasta):
 def abrir_gimp(pasta):
     item = (studio.carregar(pasta) or {}).get("itens", {}).get("thumbnail") or {}
     ora = paths.ora(pasta, Path(item.get("arquivo", "x")).stem)
-    if not ora.exists():
-        raise RuntimeError("Gere a thumbnail de novo (⟳) para criar o arquivo do GIMP.")
+    destino = paths.saida(pasta, True) / f"{pasta.name}_{ora.stem}.ora"
+    xcf = destino.with_suffix(".xcf")  # o que o dono salvou no GIMP vale mais que o gerado
+    if not xcf.exists() and not destino.exists():
+        if not ora.exists():
+            raise RuntimeError("Gere a thumbnail de novo (⟳) para criar o arquivo do GIMP.")
+        shutil.copyfile(ora, destino)
     exe = pipeline.carregar_config().get("gimp_exe") or procurar_gimp()
     if not exe or not Path(exe).is_file():
         raise RuntimeError('Não achei o GIMP. Instale-o ou informe "gimp_exe" no config.json.')
-    subprocess.Popen([str(exe), str(ora)])
+    subprocess.Popen([str(exe), str(xcf if xcf.exists() else destino)])
 
 
 def procurar_gimp():

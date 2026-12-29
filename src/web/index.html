@@ -417,9 +417,10 @@ const soltar=()=>{escolha=null;desenhado="";mostrar(estado)};
 cancelar.onclick=soltar;
 usar.onclick=async()=>{if(await enviar("/acao",{acao:"thumbnail",momento:ponto}))soltar()};
 function desenharFinal(e){
- previa.append(texto("p","Edite no DaVinci, exporte o vídeo pronto e escolha o arquivo aqui. Título, descrição com capítulos, legendas e thumbnail são feitos a partir dele. Se exportar de novo, escolha de novo: esses itens são refeitos."));
+ previa.append(texto("p","Edite no DaVinci e exporte o vídeo pronto para a pasta output do projeto. Título, descrição com capítulos, legendas e thumbnail são feitos a partir dele. Se exportar de novo, escolha de novo: esses itens são refeitos."));
  if(e.final)previa.append(texto("p",`Vídeo final: ${e.final.arquivo} (${relogio_de(e.final.duracao)})`));
- const b=botao(e.final?"Escolher outro vídeo final":"Escolher vídeo final",()=>enviar("/final",{}));previa.append(b)}
+ if(e.saida_video)previa.append(botao(`Usar ${e.saida_video} (pasta output)`,()=>enviar("/final",{da_saida:true})));
+ const b=botao(e.final?"Escolher outro vídeo final":"Escolher vídeo final",()=>enviar("/final",{}));if(e.saida_video)b.className="chip";previa.append(b)}
 function desenharLegendas(e){
  const linha=document.createElement("div");linha.className="chips";
  for(const [k,nome] of [["pt","Português"],["en","English"]]){

@@ -178,7 +178,7 @@ def etapas(estado):
 def data_thumb(pasta, estado):
     """Muda quando o JPG é exportado de novo pelo GIMP, e a tela recarrega."""
     item = estado.get("itens", {}).get("thumbnail")
-    arq = paths.thumbs(pasta) / item["arquivo"] if item else None
+    arq = paths.jpg(pasta, item["arquivo"]) if item else None
     return arq.stat().st_mtime if arq and arq.exists() else 0
 
 
@@ -224,6 +224,7 @@ def ver_estado():
             "trilha": ver_trilha(pasta), "modo": modo_atual(), "modos": [[k, n, pronto] for k, (n, pronto) in modes.MODOS.items()],
             "perfil": perfil_atual(),
             "sons": ver_sons(sons_do_video(), perfil_atual()) if situacao["videos"] else None,
+            "saida_video": getattr(paths.video_na_saida(pasta), "name", "") if pasta else "",
             "ocupado": ocupado, "andamento": agora, "aviso": aviso, "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
             "xml": str(paths.arq(pasta, "timeline.fcpxml")) if pasta else "",
             "pasta": str(pasta or ""), "itens": itens_da_tela(estado),

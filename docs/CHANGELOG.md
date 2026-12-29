@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.27.0 (29/12/2026)
+- Pasta `output/` em cada projeto. O GIMP abre o arquivo de lá (o `.xcf`, se você tiver salvo), o script do DaVinci exporta para lá e guarda a cópia `.drp` do projeto, e o vídeo final pode ser usado direto dela.
+
 ## 1.26.0 (29/12/2026)
 - Material muito longo é processado em três níveis: limpeza por partes, plano do tempo que cada parte merece e encurtamento de cada uma.
 - O roteiro passa a ser feito em partes, com as cenas inteiras (substitui o encurtamento de cenas da 1.25.8).

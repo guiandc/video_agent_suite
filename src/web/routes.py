@@ -75,7 +75,7 @@ def get(pagina):
             traceback.print_exc()
             return pagina.responder({"erro": str(e)}, codigo=500)
     if pagina.path.startswith("/imagem/") and situacao["pasta"]:
-        arq = paths.thumbs(situacao["pasta"]) / Path(unquote(pagina.path.split("?")[0])).name
+        arq = paths.jpg(situacao["pasta"], Path(unquote(pagina.path.split("?")[0])).name)
         if arq.suffix == ".jpg" and arq.exists():
             return pagina.responder(arq.read_bytes(), "image/jpeg")
     if pagina.path.split("?")[0] == "/final_video" and views.video_final():
@@ -187,7 +187,13 @@ def post(pagina):
             trava.release()
     elif pagina.path == "/final" and situacao["pasta"]:
         try:
-            video = dialogs.escolher_final()
+            saida = paths.saida(situacao["pasta"], True)
+            if dados.get("da_saida"):
+                video = str(paths.video_na_saida(situacao["pasta"]) or "")
+                if not video:
+                    raise RuntimeError("Não há vídeo na pasta output.")
+            else:
+                video = dialogs.escolher_final(saida)
             if video and Path(video).name in project.nomes(situacao["videos"]):
                 raise RuntimeError("Escolha o vídeo exportado do DaVinci, não uma gravação bruta.")
             if video:
