@@ -2,6 +2,10 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.30.0 (30/12/2026)
+- A lista de cortes ganhou o filtro "Só com fala" e a ordem por maior nota, menor nota ou cronológica.
+- Corte sem fala voltou a se comportar como os outros: não vem mais recolhido nem contado como revisado.
+
 ## 1.29.1 (30/12/2026)
 - Corrigido o erro que interrompia o reprocessamento com tempo escolhido (`TypeError` ao mostrar o progresso).
 - O plano das partes aceita resposta incompleta da IA, em vez de descartá-la.

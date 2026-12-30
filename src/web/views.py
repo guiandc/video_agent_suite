@@ -93,9 +93,7 @@ def ver_video(pasta):
         lista = [{"id": r["id"], "video": Path(r["video"]).name, "ini": r["ini"], "fim": r["fim"],
                   "texto": r["texto"], "motivo": r["motivo"], "voltou": r["id"] in m["restaurados"],
                   "nota": r.get("pontos"),
-                  # sem fala não há o que revisar; não é gravado, então não prende o trecho
-                  "sem_fala": not r["texto"].strip(),
-                  "revisado": r["id"] in m.get("revisados", []) or not r["texto"].strip()}
+                  "revisado": r["id"] in m.get("revisados", [])}
                  for r in m["removidos"]]
     return {"cortes": lista, "ignorados": ignorados(m)}
 
