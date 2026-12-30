@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.27.1 (30/12/2026)
+- Corrigido: o tempo escolhido não era aplicado em vídeos longos (13 min pedidos, 111 entregues). A IA agora dá nota aos trechos e o programa corta os piores até chegar ao tempo.
+
 ## 1.27.0 (29/12/2026)
 - Pasta `output/` em cada projeto. O GIMP abre o arquivo de lá (o `.xcf`, se você tiver salvo), o script do DaVinci exporta para lá e guarda a cópia `.drp` do projeto, e o vídeo final pode ser usado direto dela.
 

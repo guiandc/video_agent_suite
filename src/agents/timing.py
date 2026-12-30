@@ -99,22 +99,44 @@ def planejar(cfg, resumos):
     return [min(10, max(0.5, n)) for n in notas]
 
 
-def repartir(total, pesos, tamanhos):
-    """Divide o tempo pelas notas e tamanhos; o que sobra de uma parte curta vai para as outras."""
-    cotas, abertas = [0] * len(tamanhos), [i for i, t in enumerate(tamanhos) if t > 0]
-    while abertas and total > 0:
-        soma = sum(pesos[i] * tamanhos[i] for i in abertas)
-        partes = {i: total * pesos[i] * tamanhos[i] / soma for i in abertas}
-        cheias = [i for i in abertas if partes[i] >= tamanhos[i]]
-        if not cheias:
-            for i in abertas:
-                cotas[i] = partes[i]
-            break
-        for i in cheias:
-            cotas[i] = tamanhos[i]
-            total -= tamanhos[i]
-            abertas.remove(i)
-    return cotas
+def agrupar(frases, segundos=25):
+    """Trechos de frases seguidas da mesma gravação: a nota e o corte valem para o trecho."""
+    trechos, atual, tempo = [], [], 0
+    for f in frases:
+        livre = f["acao"] in ("manter", "destaque") and not f.get("fixa")
+        if atual and (not livre or f["arquivo"] != atual[0]["arquivo"] or tempo >= segundos):
+            trechos.append(atual)
+            atual, tempo = [], 0
+        if livre:
+            atual.append(f)
+            tempo += f["fim"] - f["inicio"]
+    return trechos + [atual] if atual else trechos
+
+
+def pontuar(cfg, trechos, por_vez=30):
+    """Nota de 0 a 10 para cada trecho. Trecho que a IA pular fica no meio da escala."""
+    sistema = (
+        "Você edita um vlog que precisa ficar bem mais curto. Dê a cada trecho numerado uma nota "
+        "de 0 a 10 pelo quanto ele faz falta: assunto principal, acontecimento, emoção ou humor "
+        "valem muito; enrolação, repetição e detalhe sem interesse valem pouco. Responda só com "
+        "JSON, um par [número, nota] para cada trecho: [[0, 7], [1, 2]]")
+    notas = [None] * len(trechos)
+    for ini in range(0, len(trechos), por_vez):
+        progress.passo("Escolhendo o que fica no vídeo", ini, len(trechos))
+        lote = trechos[ini:ini + por_vez]
+        usuario = "\n".join(f"{n}. " + " ".join(f["texto"] for f in t)[:400]
+                            for n, t in enumerate(lote))
+        for par in editor.lista_json(perguntar_ia(cfg, sistema, usuario)) or []:
+            if isinstance(par, list) and len(par) == 2 and isinstance(par[0], int) \
+                    and 0 <= par[0] < len(lote) and isinstance(par[1], (int, float)):
+                notas[ini + par[0]] = min(10, max(0, par[1]))
+    faltam = notas.count(None)
+    if faltam > len(notas) / 2:
+        raise RuntimeError("A IA não deu notas aos trechos, então não dá para encurtar o vídeo. "
+                           "Clique em ⟳ para tentar de novo.")
+    if faltam:
+        print(f"  aviso: {faltam} trecho(s) sem nota da IA; entraram como nota média")
+    return [5 if n is None else n for n in notas]
 
 
 def encaixar(cfg, por_arquivo, duracoes):
@@ -122,44 +144,24 @@ def encaixar(cfg, por_arquivo, duracoes):
     alvo = cfg.get("alvo_seg")
     if not alvo or not cfg["usar_ia"] or duracao_estimada(cfg, por_arquivo, duracoes) <= alvo * 1.1:
         return
-    partes = editor.dividir([f for frases in por_arquivo for f in frases])  # as mesmas da limpeza
-    blocos = [[f for f in p if f["acao"] in ("manter", "destaque") and not f.get("fixa")]
-              for p in partes]
-    cotas = None
+    frases = [f for lista in por_arquivo for f in lista]
+    partes = editor.dividir(frases)  # as mesmas da limpeza
+    peso = {}
     if len(partes) > 1:
         progress.passo("Planejando o tempo de cada parte")
         resumos = cfg.get("resumos") or [perguntar_ia(cfg, editor.RESUMO, editor.escrever_bloco(p))
                                          for p in partes]
-        tamanhos = [sum(f["fim"] - f["inicio"] for f in b) for b in blocos]
-        falado = sum(tamanhos) * alvo / duracao_estimada(cfg, por_arquivo, duracoes)
-        cotas = repartir(falado, planejar(cfg, resumos), tamanhos)
-    filas = []
-    for i, bloco in enumerate(blocos):
-        progress.passo("Encaixando no tempo escolhido"
-                       + (f" (parte {i + 1} de {len(blocos)})" if len(blocos) > 1 else ""))
-        if not bloco or cotas and tamanhos[i] <= cotas[i]:
-            continue
-        sistema = (
-            "Você encurta um vlog. Liste os números das frases que podem sair sem prejudicar o "
-            "entendimento, da MENOS importante para a mais importante. Não liste frases que "
-            "apresentam um assunto ou de que outras dependem. Responda só com JSON: [4, 9, 2]")
-        lista = editor.lista_json(perguntar_ia(cfg, sistema,
-                                                 editor.escrever_bloco(bloco))) or []
-        fila = [bloco[n] for n in dict.fromkeys(
-            n for n in lista if isinstance(n, int) and 0 <= n < len(bloco))]
-        sobra = tamanhos[i] - cotas[i] if cotas else 0
-        while sobra > 0 and fila:  # cada parte encurta até a sua cota
-            f = fila.pop(0)
+        for parte, nota in zip(partes, planejar(cfg, resumos)):
+            peso.update({id(f): nota for f in parte})
+    trechos = agrupar(frases)
+    notas = pontuar(cfg, trechos)
+    # o código corta, do pior para o melhor, até caber: a IA só dá as notas
+    fila = sorted(range(len(trechos)),
+                  key=lambda i: notas[i] + 0.4 * peso.get(id(trechos[i][0]), 0))
+    for i in fila:
+        if duracao_estimada(cfg, por_arquivo, duracoes) <= alvo * 1.05:
+            return
+        for f in trechos[i]:
             f.update(acao="cortar", motivo="para caber no tempo escolhido")
-            sobra -= f["fim"] - f["inicio"]
-        filas.append(fila)
-    if duracao_estimada(cfg, por_arquivo, duracoes) <= alvo * 1.05:
-        return
-    # alterna os blocos, para não esvaziar só o começo do vídeo
-    while any(filas):
-        for fila in filas:
-            if fila:
-                fila.pop(0).update(acao="cortar", motivo="para caber no tempo escolhido")
-                if duracao_estimada(cfg, por_arquivo, duracoes) <= alvo * 1.05:
-                    return
-    print("  aviso: não deu para chegar ao tempo escolhido sem perder o sentido")
+    if duracao_estimada(cfg, por_arquivo, duracoes) > alvo * 1.1:
+        print("  aviso: o que você devolveu ou revisou já passa do tempo escolhido")
