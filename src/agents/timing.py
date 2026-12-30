@@ -114,12 +114,12 @@ def agrupar(frases, segundos=25):
 
 
 def pontuar(cfg, trechos, por_vez=30):
-    """Nota de 0 a 10 para cada trecho. Trecho que a IA pular fica no meio da escala."""
+    """Nota de 0 a 100 para cada trecho. Trecho que a IA pular fica no meio da escala."""
     sistema = (
         "Você edita um vlog que precisa ficar bem mais curto. Dê a cada trecho numerado uma nota "
-        "de 0 a 10 pelo quanto ele faz falta: assunto principal, acontecimento, emoção ou humor "
+        "de 0 a 100 pelo quanto ele faz falta: assunto principal, acontecimento, emoção ou humor "
         "valem muito; enrolação, repetição e detalhe sem interesse valem pouco. Responda só com "
-        "JSON, um par [número, nota] para cada trecho: [[0, 7], [1, 2]]")
+        "JSON, um par [número, nota] para cada trecho: [[0, 72], [1, 18]]")
     notas = [None] * len(trechos)
     for ini in range(0, len(trechos), por_vez):
         progress.passo("Escolhendo o que fica no vídeo", ini, len(trechos))
@@ -129,14 +129,14 @@ def pontuar(cfg, trechos, por_vez=30):
         for par in editor.lista_json(perguntar_ia(cfg, sistema, usuario)) or []:
             if isinstance(par, list) and len(par) == 2 and isinstance(par[0], int) \
                     and 0 <= par[0] < len(lote) and isinstance(par[1], (int, float)):
-                notas[ini + par[0]] = min(10, max(0, par[1]))
+                notas[ini + par[0]] = min(100, max(0, round(par[1])))
     faltam = notas.count(None)
     if faltam > len(notas) / 2:
         raise RuntimeError("A IA não deu notas aos trechos, então não dá para encurtar o vídeo. "
                            "Clique em ⟳ para tentar de novo.")
     if faltam:
         print(f"  aviso: {faltam} trecho(s) sem nota da IA; entraram como nota média")
-    return [5 if n is None else n for n in notas]
+    return [50 if n is None else n for n in notas]
 
 
 def encaixar(cfg, por_arquivo, duracoes):
@@ -157,10 +157,10 @@ def encaixar(cfg, por_arquivo, duracoes):
     notas = pontuar(cfg, trechos)
     for trecho, nota in zip(trechos, notas):
         for f in trecho:
-            f["nota"] = nota  # aparece na lista de cortes
+            f["pontos"] = nota  # aparece na lista de cortes
     # o código corta, do pior para o melhor, até caber: a IA só dá as notas
     fila = sorted(range(len(trechos)),
-                  key=lambda i: notas[i] + 0.4 * peso.get(id(trechos[i][0]), 0))
+                  key=lambda i: notas[i] + 4 * peso.get(id(trechos[i][0]), 0))
     for i in fila:
         if duracao_estimada(cfg, por_arquivo, duracoes) <= alvo * 1.05:
             return

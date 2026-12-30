@@ -32,7 +32,8 @@ nav button{display:flex;align-items:center;gap:10px}#marca{font-weight:bold;marg
 @keyframes gira{to{transform:rotate(360deg)}}
 summary{cursor:pointer;font-weight:bold}
 .corte{display:flex;gap:12px;background:#15171c;border-radius:10px;padding:10px;margin-top:10px}.corte p{margin:4px 0}
-.corte.voltou{border-left:4px solid #4ccb7a}.corte button{margin:4px 8px 0 0;padding:6px 10px}.corte.revisado{opacity:.65}
+.corte.voltou{border-left:4px solid #4ccb7a}.corte button{margin:4px 8px 0 0;padding:6px 10px}.corte.revisado{opacity:.65}.corte{position:relative}.corte.com_nota b{display:block;padding-right:64px}
+.nota{position:absolute;top:10px;right:10px;min-width:30px;text-align:center;padding:3px 8px;border-radius:8px;font-weight:700;color:#111}
 .mini{position:relative;width:160px;flex:none;align-self:flex-start;cursor:pointer}.mini img{width:160px;height:90px;object-fit:cover;cursor:pointer}
 .mini span{position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:#000a;display:flex;align-items:center;justify-content:center}
 .giros{display:flex;gap:6px;margin:4px 0 0}.giros .chip{font-size:11px;padding:2px 8px}
@@ -464,11 +465,15 @@ function cartaoIgnorado(v,mostrarTudo){
    botao(v.revisado?"Desmarcar revisado":"Marcar como revisado",()=>enviar("/ign_revisar",{nome:v.nome})))}
  else botoes.append(botao("Ver de novo",()=>d.replaceWith(cartaoIgnorado(v,true))));
  info.append(botoes);d.append(info);return d}
+// da menor para a maior nota: [a partir de, cor, nome]
+const CORES_NOTA=[[90,"#b388ff","roxo"],[75,"#ff8fd0","rosa"],[60,"#6ea8ff","azul"],[45,"#4ccb7a","verde"],[30,"#ffe14d","amarelo"],[15,"#ffa040","laranja"],[0,"#ff6464","vermelho"]];
 function cartao(c,pasta,mostrarTudo){
  const d=document.createElement("div"),info=document.createElement("div"),botoes=document.createElement("div");
  d.className="corte"+(c.voltou?" voltou":"")+(c.revisado?" revisado":"");
  const aberto=!c.revisado||mostrarTudo;
- info.append(texto("b",`${c.video} · ${tempo(c.ini)} a ${tempo(c.fim)}`+(c.sem_fala?" · sem fala":c.revisado?" · ✓ revisado":"")+(c.nota!=null?` · nota ${c.nota}/10`:"")+(c.voltou?" · de volta ao vídeo":"")));
+ if(c.nota!=null){const [,cor,nome]=CORES_NOTA.find(f=>c.nota>=f[0]),s=texto("span",c.nota);s.className="nota";s.style.background=cor;
+  s.title=`Nota ${c.nota} de 100 (${nome})`;d.className+=" com_nota";d.append(s)}
+ info.append(texto("b",`${c.video} · ${tempo(c.ini)} a ${tempo(c.fim)}`+(c.sem_fala?" · sem fala":c.revisado?" · ✓ revisado":"")+(c.voltou?" · de volta ao vídeo":"")));
  if(aberto){d.append(miniatura(`/quadro/${c.id}?${encodeURIComponent(pasta)}`,()=>assistir(`/previa/${c.id}?${encodeURIComponent(pasta)}`)));
   info.append(texto("p",c.texto||"(sem fala)"),texto("small",c.motivo));
   botoes.append(botao(c.voltou?"Tirar de novo":"Devolver ao vídeo",()=>enviar("/cortes",{id:c.id})));

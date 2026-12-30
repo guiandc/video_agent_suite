@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.29.0 (30/12/2026)
+- A nota dos cortes vai de 0 a 100 e aparece no canto superior direito, com uma cor por faixa (vermelho, laranja, amarelo, verde, azul, rosa e roxo). Para ver as notas, reprocesse o vídeo.
+
 ## 1.28.0 (30/12/2026)
 - Na lista de cortes, os trechos cortados pelo tempo mostram a nota dada pela IA.
 - Corte sem fala vem marcado como "sem fala", já recolhido e contado como revisado.
