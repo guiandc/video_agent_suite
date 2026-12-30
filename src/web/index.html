@@ -32,7 +32,13 @@ nav button{display:flex;align-items:center;gap:10px}#marca{font-weight:bold;marg
 @keyframes gira{to{transform:rotate(360deg)}}
 summary{cursor:pointer;font-weight:bold}
 .corte{display:flex;gap:12px;background:#15171c;border-radius:10px;padding:10px;margin-top:10px}.corte p{margin:4px 0}
-.corte.voltou{border-left:4px solid #4ccb7a}.corte button{margin:4px 8px 0 0;padding:6px 10px}.corte.revisado{opacity:.65}.corte{position:relative}#filtro_cortes{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}.corte.com_nota b{display:block;padding-right:64px}
+.corte.voltou{border-left:4px solid #4ccb7a}.corte button{margin:4px 8px 0 0;padding:6px 10px}.corte.revisado{opacity:.65}.corte{position:relative}
+#filtro_cortes{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}#filtro_cortes[hidden]{display:none}
+#filtro_cortes .fim{margin-left:auto;display:flex;gap:8px;align-items:center}#filtro_cortes label,#filtro_cortes .cont{color:#9aa0aa;font-size:13px;padding:0}
+#filtro_cortes .seg,#ordem_cortes,#direcao{box-sizing:border-box;height:36px;border:1px solid #3a3f4b;border-radius:8px;background-color:#15171c}
+#filtro_cortes .seg{display:inline-flex;overflow:hidden}#filtro_cortes button{margin:0;border-radius:0;background:transparent;color:#aab;font-size:14px}
+#filtro_cortes button.on{background:#4f7cff;color:#fff}#filtro_cortes #direcao{width:36px;padding:0;border-radius:8px;background:#15171c;color:#eee;font-size:17px}
+#ordem_cortes{appearance:none;min-width:110px;padding:0 34px 0 14px;font-size:14px;background:#15171c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23aab0bb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E") no-repeat right 12px center}.corte.com_nota b{display:block;padding-right:64px}
 .nota{position:absolute;top:10px;right:10px;min-width:30px;text-align:center;padding:3px 8px;border-radius:8px;font-weight:700;color:#111}
 .mini{position:relative;width:160px;flex:none;align-self:flex-start;cursor:pointer}.mini img{width:160px;height:90px;object-fit:cover;cursor:pointer}
 .mini span{position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:#000a;display:flex;align-items:center;justify-content:center}
@@ -136,8 +142,10 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
    <details><summary id="t_tempo"></summary><div id="tempo_video"></div></details>
    <details><summary id="t_ignorados"></summary><div id="ignorados"></div></details>
    <details><summary id="t_cortes"></summary>
-    <p id="filtro_cortes" hidden><label><input type="checkbox" id="so_fala"> Só com fala</label>
-     <label>Ordem <select id="ordem_cortes"><option value="">Cronológica</option><option value="maior">Maior nota</option><option value="menor">Menor nota</option></select></label></p>
+    <p id="aviso_cortes" hidden>Devolver um trecho regrava a timeline.fcpxml. Se o DaVinci já a importou, importe de novo. Ao montar de novo, os devolvidos continuam no vídeo e os revisados continuam como estão.</p>
+    <div id="filtro_cortes" hidden><span class="seg"><button class="filtro" id="f_todos">Todos</button><button class="filtro" id="f_fala">Com fala</button></span>
+     <span class="cont" id="contagem_cortes"></span>
+     <span class="fim"><label for="ordem_cortes">Ordenar por</label><select id="ordem_cortes"><option value="">Tempo</option><option value="nota">Nota</option></select><button class="filtro" id="direcao"></button></span></div>
     <div id="cortes"></div></details>
   </div>
   <div id="previa"></div>
@@ -282,7 +290,7 @@ function mostrar(e){
   b.className="balao";s.textContent=p.texto||p;x.textContent="✕";x.title="Remover este pedido";
   x.onclick=()=>enviar("/remover",{tipo:t.item,indice:n});b.append(s,x);historico.append(b)});
  historico.scrollTop=historico.scrollHeight;
- document.querySelectorAll("main button:not(#parar):not(.copiar)").forEach(b=>b.disabled=!!e.ocupado);
+ document.querySelectorAll("main button:not(#parar):not(.copiar):not(.filtro)").forEach(b=>b.disabled=!!e.ocupado);
  davinci.disabled=!!e.ocupado||!e.cortes; // só com algo processado
  if(tela=="sons")recarregar.disabled=!!e.ocupado||!e.trilha;marca.disabled=!!e.ocupado;
 }
@@ -323,16 +331,18 @@ function abaVideo(e){
   t_ignorados.textContent=`Vídeos ignorados (${l.length})`+(vistos?` · ${vistos} revisado(s)`:"");ignorados.replaceChildren();
   if(!l.length)return ignorados.append(texto("p","Nenhum vídeo foi ignorado."));
   for(const v of l)ignorados.append(cartaoIgnorado(v))});
- parte("cortes",[e.pasta,e.cortes,so_fala.checked,ordem_cortes.value],()=>{const l=e.cortes||[],vistos=l.filter(c=>c.revisado).length;
+ parte("cortes",[e.pasta,e.cortes,soFala,ordem_cortes.value,decrescente],()=>{const l=e.cortes||[],vistos=l.filter(c=>c.revisado).length;
   t_cortes.textContent=`Cortes (${l.length})`+(vistos?` · ${vistos} revisado(s)`:"");cortes.replaceChildren();
-  filtro_cortes.hidden=!l.length;
+  filtro_cortes.hidden=aviso_cortes.hidden=!l.length;contagem_cortes.textContent="";
+  f_todos.classList.toggle("on",!soFala);f_fala.classList.toggle("on",soFala);
+  direcao.textContent=decrescente?"↓":"↑";direcao.title=decrescente?"Decrescente":"Crescente";direcao.setAttribute("aria-label",direcao.title);
   if(!e.cortes)return cortes.append(texto("p",e.pasta?"Este projeto é antigo. Monte o vídeo de novo (⟳) para ver os cortes.":"Os cortes aparecem depois que o vídeo for montado."));
   if(!l.length)return cortes.append(texto("p","Nenhum corte foi feito."));
-  cortes.append(texto("p","Devolver um trecho regrava a timeline.fcpxml. Se o DaVinci já a importou, importe de novo. Ao montar de novo, os devolvidos continuam no vídeo e os revisados continuam como estão."));
-  // a lista chega em ordem cronológica; sem nota vai para o fim e o empate mantém essa ordem
-  const lista=l.filter(c=>!so_fala.checked||c.texto.trim()),sinal={maior:-1,menor:1}[ordem_cortes.value];
-  if(sinal)lista.sort((a,b)=>(a.nota==null)-(b.nota==null)||sinal*(a.nota-b.nota));
-  if(lista.length<l.length)cortes.append(texto("p",`Mostrando ${lista.length} de ${l.length} cortes.`));
+  // a lista chega em ordem cronológica; sem nota vai sempre para o fim e o empate mantém essa ordem
+  const lista=l.filter(c=>!soFala||c.texto.trim()),sinal=decrescente?-1:1;
+  if(ordem_cortes.value)lista.sort((a,b)=>(a.nota==null)-(b.nota==null)||sinal*(a.nota-b.nota));
+  else if(decrescente)lista.reverse();
+  if(lista.length<l.length)contagem_cortes.textContent=`${lista.length} de ${l.length} cortes`;
   for(const c of lista)cortes.append(cartao(c,e.pasta))});
 }
 // um tocador só: dar play numa música para a outra
@@ -491,7 +501,12 @@ function cartao(c,pasta,mostrarTudo){
 function opcoes(s,lista,valor){const k=JSON.stringify(lista);
  if(s.dataset.lista!==k){s.dataset.lista=k;s.replaceChildren(...lista.map(([v,n])=>new Option(n,v)))}
  if(document.activeElement!==s)s.value=valor}
-so_fala.onchange=ordem_cortes.onchange=()=>{desenhado="";mostrar(estado)};
+let soFala=false,decrescente=false;
+const refiltrar=()=>{desenhado="";mostrar(estado)};
+f_todos.onclick=()=>{soFala=false;refiltrar()};f_fala.onclick=()=>{soFala=true;refiltrar()};
+direcao.onclick=()=>{decrescente=!decrescente;refiltrar()};
+// por nota começa da maior; por tempo, do começo da gravação
+ordem_cortes.onchange=()=>{ordem_cortes.blur();decrescente=!!ordem_cortes.value;refiltrar()};
 modo.onchange=()=>{modo.blur();enviar("/modo",{modo:modo.value})};
 perfil_projeto.onchange=()=>{perfil_projeto.blur();enviar("/perfil",{id:perfil_projeto.value})};
 let perfil=null;

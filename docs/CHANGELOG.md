@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.31.0 (30/12/2026)
+- Novo visual do filtro dos cortes: botão "Todos / Com fala", lista "Ordenar por" (Tempo ou Nota) e seta de crescente ou decrescente.
+
 ## 1.30.0 (30/12/2026)
 - A lista de cortes ganhou o filtro "Só com fala" e a ordem por maior nota, menor nota ou cronológica.
 - Corte sem fala voltou a se comportar como os outros: não vem mais recolhido nem contado como revisado.
