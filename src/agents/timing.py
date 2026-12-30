@@ -85,18 +85,20 @@ def duracao_estimada(cfg, por_arquivo, duracoes):
 def planejar(cfg, resumos):
     """Uma nota por parte do material: quanto ela merece do vídeo final."""
     cada = max(80, 12000 // len(resumos))
-    usuario = "\n".join(f"Parte {n}: " + " ".join(r.split())[:cada] for n, r in enumerate(resumos, 1))
+    usuario = "\n".join(f"{n}. " + " ".join(r.split())[:cada] for n, r in enumerate(resumos, 1))
     sistema = (
         f"Você planeja um vlog longo, dividido em {len(resumos)} partes em ordem. Dê a cada parte "
         "uma nota de 0 a 10 pelo quanto ela rende no vídeo final: assunto, novidade, emoção ou "
-        "humor. Parte parada ou repetitiva recebe nota baixa. Responda só com JSON, uma nota por "
-        "parte, na ordem: [7, 2, 9]")
-    notas = editor.lista_json(perguntar_ia(cfg, sistema, usuario))
-    if not notas or len(notas) != len(resumos) or \
-            not all(isinstance(n, (int, float)) for n in notas) or max(notas) <= 0:
-        print("  aviso: plano das partes ilegível; dividi o tempo pelo tamanho de cada uma")
-        return [1] * len(resumos)
-    return [min(10, max(0.5, n)) for n in notas]
+        "humor. Parte parada ou repetitiva recebe nota baixa. Responda só com JSON, um par "
+        "[número da parte, nota] para cada parte: [[1, 7], [2, 2]]")
+    notas = [None] * len(resumos)
+    for par in editor.lista_json(perguntar_ia(cfg, sistema, usuario)) or []:
+        if isinstance(par, list) and len(par) == 2 and isinstance(par[0], int) \
+                and 1 <= par[0] <= len(resumos) and isinstance(par[1], (int, float)):
+            notas[par[0] - 1] = min(10, max(0, par[1]))
+    if None in notas:
+        print(f"  aviso: {notas.count(None)} parte(s) sem nota no plano; entraram como nota média")
+    return [5 if n is None else n for n in notas]
 
 
 def agrupar(frases, segundos=25):
@@ -122,7 +124,8 @@ def pontuar(cfg, trechos, por_vez=30):
         "JSON, um par [número, nota] para cada trecho: [[0, 72], [1, 18]]")
     notas = [None] * len(trechos)
     for ini in range(0, len(trechos), por_vez):
-        progress.passo("Escolhendo o que fica no vídeo", ini, len(trechos))
+        progress.passo("Escolhendo o que fica no vídeo "
+                       f"(parte {ini // por_vez + 1} de {-(-len(trechos) // por_vez)})")
         lote = trechos[ini:ini + por_vez]
         usuario = "\n".join(f"{n}. " + " ".join(f["texto"] for f in t)[:400]
                             for n, t in enumerate(lote))

@@ -2,6 +2,10 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.29.1 (30/12/2026)
+- Corrigido o erro que interrompia o reprocessamento com tempo escolhido (`TypeError` ao mostrar o progresso).
+- O plano das partes aceita resposta incompleta da IA, em vez de descartá-la.
+
 ## 1.29.0 (30/12/2026)
 - A nota dos cortes vai de 0 a 100 e aparece no canto superior direito, com uma cor por faixa (vermelho, laranja, amarelo, verde, azul, rosa e roxo). Para ver as notas, reprocesse o vídeo.
 
