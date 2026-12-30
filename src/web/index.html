@@ -468,11 +468,11 @@ function cartao(c,pasta,mostrarTudo){
  const d=document.createElement("div"),info=document.createElement("div"),botoes=document.createElement("div");
  d.className="corte"+(c.voltou?" voltou":"")+(c.revisado?" revisado":"");
  const aberto=!c.revisado||mostrarTudo;
- info.append(texto("b",`${c.video} · ${tempo(c.ini)} a ${tempo(c.fim)}`+(c.revisado?" · ✓ revisado":"")+(c.voltou?" · de volta ao vídeo":"")));
+ info.append(texto("b",`${c.video} · ${tempo(c.ini)} a ${tempo(c.fim)}`+(c.sem_fala?" · sem fala":c.revisado?" · ✓ revisado":"")+(c.nota!=null?` · nota ${c.nota}/10`:"")+(c.voltou?" · de volta ao vídeo":"")));
  if(aberto){d.append(miniatura(`/quadro/${c.id}?${encodeURIComponent(pasta)}`,()=>assistir(`/previa/${c.id}?${encodeURIComponent(pasta)}`)));
   info.append(texto("p",c.texto||"(sem fala)"),texto("small",c.motivo));
-  botoes.append(botao(c.voltou?"Tirar de novo":"Devolver ao vídeo",()=>enviar("/cortes",{id:c.id})),
-   botao(c.revisado?"Desmarcar revisado":"Marcar como revisado",()=>enviar("/revisado",{id:c.id})))}
+  botoes.append(botao(c.voltou?"Tirar de novo":"Devolver ao vídeo",()=>enviar("/cortes",{id:c.id})));
+  if(!c.sem_fala)botoes.append(botao(c.revisado?"Desmarcar revisado":"Marcar como revisado",()=>enviar("/revisado",{id:c.id})))}
  else botoes.append(botao("Ver de novo",()=>d.replaceWith(cartao(c,pasta,true))));
  info.append(botoes);d.append(info);return d}
 function opcoes(s,lista,valor){const k=JSON.stringify(lista);

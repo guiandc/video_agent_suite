@@ -15,7 +15,7 @@ def decisoes(pasta):
     if not m:
         return []
     return [{"nome": Path(r["video"]).name, "ini": r["ini"], "fim": r["fim"], "motivo": r["motivo"],
-             "voltou": r["id"] in m["restaurados"], "revisado": r["id"] in m.get("revisados", [])}
+             "nota": r.get("nota"), "voltou": r["id"] in m["restaurados"], "revisado": r["id"] in m.get("revisados", [])}
             for r in m["removidos"]
             if r["id"] in m["restaurados"] or r["id"] in m.get("revisados", [])]
 
@@ -79,11 +79,13 @@ def sobras(videos, infos, clipes, frases, fixos=()):
             cortadas = [f for f in dentro if f.get("acao") == "cortar"]
             if cortadas or b - a >= 2:
                 motivos = dict.fromkeys(f.get("motivo", "") for f in cortadas)
-                achados.append({"ini": a, "fim": b, "motivo": "; ".join(m for m in motivos if m)})
+                notas = [f["nota"] for f in cortadas if "nota" in f]
+                achados.append({"ini": a, "fim": b, "motivo": "; ".join(m for m in motivos if m),
+                                "nota": max(notas, default=None)})
         for r in sorted(achados + decididos, key=lambda r: r["ini"]):
             texto = " ".join(f["texto"] for f in falas if no_trecho(f, r["ini"], r["fim"]))
             lista.append({"id": len(lista), "video": video, "info": info, "ini": r["ini"],
-                          "fim": r["fim"], "texto": texto, "motivo": r["motivo"],
+                          "fim": r["fim"], "texto": texto, "motivo": r["motivo"], "nota": r.get("nota"),
                           "voltou": r.get("voltou", False), "revisado": r.get("revisado", False)})
     return lista
 

@@ -2,6 +2,10 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.28.0 (30/12/2026)
+- Na lista de cortes, os trechos cortados pelo tempo mostram a nota dada pela IA.
+- Corte sem fala vem marcado como "sem fala", já recolhido e contado como revisado.
+
 ## 1.27.1 (30/12/2026)
 - Corrigido: o tempo escolhido não era aplicado em vídeos longos (13 min pedidos, 111 entregues). A IA agora dá nota aos trechos e o programa corta os piores até chegar ao tempo.
 

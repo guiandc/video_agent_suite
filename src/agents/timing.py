@@ -155,6 +155,9 @@ def encaixar(cfg, por_arquivo, duracoes):
             peso.update({id(f): nota for f in parte})
     trechos = agrupar(frases)
     notas = pontuar(cfg, trechos)
+    for trecho, nota in zip(trechos, notas):
+        for f in trecho:
+            f["nota"] = nota  # aparece na lista de cortes
     # o código corta, do pior para o melhor, até caber: a IA só dá as notas
     fila = sorted(range(len(trechos)),
                   key=lambda i: notas[i] + 0.4 * peso.get(id(trechos[i][0]), 0))
