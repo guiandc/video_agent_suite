@@ -86,14 +86,41 @@ def ignorados(m):
     return [{"nome": n, "fora": fora, "revisado": Path(n).name in vistos} for n, fora in lista]
 
 
+def comparacao(m, r, clipes):
+    """O que está no vídeo e as outras tentativas da mesma fala, para escolher."""
+    if not r.get("tentativas"):
+        return None
+    def versao(chave, trecho, id_corte=None, tentativa=None):
+        return {"chave": chave, "video": Path(trecho["video"]).name, "ini": trecho["ini"],
+                "fim": trecho["fim"], "texto": trecho["texto"], "id": id_corte,
+                "tentativa": tentativa}
+    melhor = r["melhor"]
+    todas = [versao(f'{r["id"]}t{n}', {**r, **t}, r["id"], n) for n, t in enumerate(r["tentativas"])]
+    original = versao(f'{r["id"]}m', melhor, r["id"])
+    usada = next((o for o in m["removidos"]
+                  if o.get("melhor") == melhor and str(o["id"]) in m.get("trocas", {})), None)
+    if usada:
+        n = m["trocas"][str(usada["id"])]
+        atual = versao(f'{usada["id"]}t{n}', {**usada, **usada["tentativas"][n]}, usada["id"], n)
+    else:
+        atual = original
+    meio = (atual["ini"] + atual["fim"]) / 2
+    return {"atual": atual, "trocado": bool(usada),
+            "no_video": any(Path(c["video"]).name == atual["video"] and c["ini"] <= meio < c["fim"]
+                            for c in clipes),
+            "outras": [v for v in [*todas, original] if v["chave"] != atual["chave"]]}
+
+
 def ver_video(pasta):
     m = cuts.ler(pasta) if pasta else None
     lista = None
     if m:
+        clipes = cuts.montar(m)
         lista = [{"id": r["id"], "video": Path(r["video"]).name, "ini": r["ini"], "fim": r["fim"],
                   "texto": r["texto"], "motivo": r["motivo"], "voltou": r["id"] in m["restaurados"],
                   "nota": r.get("pontos"),
-                  "revisado": r["id"] in m.get("revisados", [])}
+                  "revisado": r["id"] in m.get("revisados", []),
+                  "comparar": comparacao(m, r, clipes)}
                  for r in m["removidos"]]
     return {"cortes": lista, "ignorados": ignorados(m)}
 

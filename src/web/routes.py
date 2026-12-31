@@ -83,7 +83,7 @@ def get(pagina):
     if pagina.path.startswith("/quadro/") and situacao["pasta"]:
         try:
             arq = cuts.quadro(pipeline.carregar_config(), situacao["pasta"],
-                                int(pagina.path.split("?")[0].split("/")[2]))
+                                pagina.path.split("?")[0].split("/")[2])
             return pagina.responder(arq.read_bytes(), "image/jpeg")
         except Exception:
             traceback.print_exc()
@@ -96,7 +96,7 @@ def get(pagina):
     if pagina.path.startswith("/previa/") and situacao["pasta"]:
         try:
             arq = cuts.previa(pipeline.carregar_config(), situacao["pasta"],
-                                int(pagina.path.split("?")[0].split("/")[2]))
+                                pagina.path.split("?")[0].split("/")[2])
             return pagina.responder(arq.read_bytes(), "video/mp4")
         except Exception:
             traceback.print_exc()
@@ -295,10 +295,12 @@ def post(pagina):
     elif pagina.path == "/fechar":
         situacao.update(pasta=None, videos=[], raiz=None, projeto=None, perfil=None, sons=None, modo=None)
         trava.release()
-    elif pagina.path in ("/cortes", "/revisado", "/davinci", "/gimp") and situacao["pasta"]:
+    elif pagina.path in ("/cortes", "/trocar", "/revisado", "/davinci", "/gimp") and situacao["pasta"]:
         try:
             if pagina.path == "/cortes":
                 cuts.alternar(situacao["pasta"], int(dados["id"]))
+            elif pagina.path == "/trocar":
+                cuts.trocar(situacao["pasta"], int(dados["id"]), dados.get("tentativa"))
             elif pagina.path == "/revisado":
                 cuts.revisar(situacao["pasta"], int(dados["id"]))
             elif pagina.path == "/gimp":

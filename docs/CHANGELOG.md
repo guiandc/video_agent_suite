@@ -2,6 +2,10 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.33.0 (30/12/2026)
+- Corte por take repetido ganhou o botão "Comparar": mostra o trecho cortado ao lado do que ficou no vídeo, com "Usar este no lugar". Para aparecer, reprocesse o vídeo.
+- Corte sem nota mostra um traço cinza no canto.
+
 ## 1.32.0 (30/12/2026)
 - A duração do vídeo passou para a aba Arquivos, ao lado do Modo: Automático, Curto (5 min), Médio (10 min), Longo (20 min) ou Personalizado. Já vale no primeiro processamento.
 - Saiu a sugestão de tempo da IA (opção "Recomendado"), o que poupa uma chamada ao modelo.

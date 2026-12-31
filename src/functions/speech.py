@@ -133,8 +133,13 @@ def escolher_take(cfg, bloco, takes):
     notas = {i: tropeco(cfg, grupos[i]) for i in completos}
     limite = min(notas.values()) + 0.03
     melhor = max(i for i in completos if notas[i] <= limite)  # empate: o mais recente
+    escolhido = {"arquivo": grupos[melhor][0]["arquivo"], "ini": grupos[melhor][0]["inicio"],
+                 "fim": grupos[melhor][-1]["fim"],
+                 "texto": " ".join(f["texto"] for f in grupos[melhor])}
     for i, g in enumerate(grupos):
         for f in g:
+            if i != melhor:  # a lista de cortes compara e troca pelos dois
+                f.update(take=i, melhor=escolhido)
             if i == melhor:
                 f.update(acao="manter" if f["acao"] == "cortar" else f["acao"],
                          motivo="melhor take")

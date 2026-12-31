@@ -39,6 +39,12 @@ summary{cursor:pointer;font-weight:bold}
 #filtro_cortes .seg{display:inline-flex;overflow:hidden}#filtro_cortes button{margin:0;border-radius:0;background:transparent;color:#aab;font-size:14px}
 #filtro_cortes button.on{background:#4f7cff;color:#fff}#filtro_cortes #direcao{width:36px;padding:0;border-radius:8px;background:#15171c;color:#eee;font-size:17px}
 #ordem_cortes{appearance:none;min-width:110px;padding:0 34px 0 14px;font-size:14px;background:#15171c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23aab0bb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E") no-repeat right 12px center}.corte.com_nota b{display:block;padding-right:64px}
+.corte.aberto{display:block}.corte.aberto>b,.corte.aberto>small{display:block}
+.par{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:12px 0}
+.lado{border:1px solid #3a3f4b;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.lado.dentro{border-color:#4ccb7a}.tit{font-size:13px;font-weight:700;color:#ff8a8a}.dentro .tit{color:#4ccb7a}
+.lado .mini,.lado .mini img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}.lado p{margin:0;flex:1}.lado button{margin:0}
+.lado .motivo{color:#9aa0aa;font-size:13px;padding:8px 0}.corte .acoes{gap:8px}.corte button.sec{background:#15171c;border:1px solid #3a3f4b;color:#eee;margin:0}
 .nota{position:absolute;top:10px;right:10px;min-width:30px;text-align:center;padding:3px 8px;border-radius:8px;font-weight:700;color:#111}
 .mini{position:relative;width:160px;flex:none;align-self:flex-start;cursor:pointer}.mini img{width:160px;height:90px;object-fit:cover;cursor:pointer}
 .mini span{position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:#000a;display:flex;align-items:center;justify-content:center}
@@ -481,16 +487,39 @@ function cartaoIgnorado(v,mostrarTudo){
  info.append(botoes);d.append(info);return d}
 // da menor para a maior nota: [a partir de, cor, nome]
 const CORES_NOTA=[[90,"#b388ff","roxo"],[75,"#ff8fd0","rosa"],[60,"#6ea8ff","azul"],[45,"#4ccb7a","verde"],[30,"#ffe14d","amarelo"],[15,"#ffa040","laranja"],[0,"#ff6464","vermelho"]];
+const comparando=new Set(); // cartões com a comparação aberta
+function comparacao(d,c,pasta,chave){
+ const k=c.comparar,par=document.createElement("div"),acoes=document.createElement("div");
+ d.classList.add("aberto");par.className="par";acoes.className="acoes";
+ const lado=(v,no_video)=>{const l=document.createElement("div"),q=`/${v.chave}?${encodeURIComponent(pasta)}`;
+  l.className="lado "+(no_video?"dentro":"fora");
+  l.append(texto("div",no_video?"✓ No vídeo":"✕ Cortado"),miniatura("/quadro"+q,()=>assistir("/previa"+q)),
+   texto("b",`${v.video} · ${tempo(v.ini)} a ${tempo(v.fim)}`),texto("p",v.texto));
+  l.firstChild.className="tit";return l};
+ for(const v of k.outras){const l=lado(v,false);
+  l.append(botao("Usar este no lugar",()=>enviar("/trocar",{id:v.id,tentativa:v.tentativa})));par.append(l)}
+ const atual=lado(k.atual,k.no_video),porque=texto("span",k.trocado?"Escolhido por você":"Escolhido por ser mais fluido");
+ porque.className="motivo";atual.append(porque);par.append(atual);
+ const fechar_=botao("Fechar comparação",()=>{comparando.delete(chave);d.replaceWith(cartao(c,pasta,true))}),
+  revisar=botao(c.revisado?"Desmarcar revisado":"Marcar como revisado",()=>enviar("/revisado",{id:c.id}));
+ fechar_.className=revisar.className="sec";acoes.append(fechar_,revisar);
+ d.append(texto("b",`${c.video} · ${tempo(c.ini)} a ${tempo(c.fim)}`),texto("small",c.motivo),par,acoes);
+ return d}
 function cartao(c,pasta,mostrarTudo){
  const d=document.createElement("div"),info=document.createElement("div"),botoes=document.createElement("div");
  d.className="corte"+(c.voltou?" voltou":"")+(c.revisado?" revisado":"");
  const aberto=!c.revisado||mostrarTudo;
- if(c.nota!=null){const [,cor,nome]=CORES_NOTA.find(f=>c.nota>=f[0]),s=texto("span",c.nota);s.className="nota";s.style.background=cor;
-  s.title=`Nota ${c.nota} de 100 (${nome})`;d.className+=" com_nota";d.append(s)}
- info.append(texto("b",`${c.video} · ${tempo(c.ini)} a ${tempo(c.fim)}`+(c.revisado?" · ✓ revisado":"")+(c.voltou?" · de volta ao vídeo":"")));
+ const usado=c.comparar&&c.comparar.trocado&&c.comparar.atual.id==c.id; // uma tentativa deste corte está no vídeo
+ const faixa=c.nota!=null&&CORES_NOTA.find(f=>c.nota>=f[0]),s=texto("span",faixa?c.nota:"–");
+ s.className="nota";s.style.background=faixa?faixa[1]:"#c4c8d0";s.title=faixa?`Nota ${c.nota} de 100 (${faixa[2]})`:"Sem nota";
+ d.className+=" com_nota";d.append(s);
+ const chave=pasta+"|"+c.id;
+ if(aberto&&c.comparar&&comparando.has(chave))return comparacao(d,c,pasta,chave);
+ info.append(texto("b",`${c.video} · ${tempo(c.ini)} a ${tempo(c.fim)}`+(c.revisado?" · ✓ revisado":"")+(c.voltou?" · de volta ao vídeo":usado?" · trocado":"")));
  if(aberto){d.append(miniatura(`/quadro/${c.id}?${encodeURIComponent(pasta)}`,()=>assistir(`/previa/${c.id}?${encodeURIComponent(pasta)}`)));
   info.append(texto("p",c.texto||"(sem fala)"),texto("small",c.motivo));
-  botoes.append(botao(c.voltou?"Tirar de novo":"Devolver ao vídeo",()=>enviar("/cortes",{id:c.id})));
+  if(c.comparar)botoes.append(botao("Comparar",()=>{comparando.add(chave);d.replaceWith(cartao(c,pasta,mostrarTudo))}));
+  if(!usado)botoes.append(botao(c.voltou?"Tirar de novo":"Devolver ao vídeo",()=>enviar("/cortes",{id:c.id})));
   botoes.append(botao(c.revisado?"Desmarcar revisado":"Marcar como revisado",()=>enviar("/revisado",{id:c.id})))}
  else botoes.append(botao("Ver de novo",()=>d.replaceWith(cartao(c,pasta,true))));
  info.append(botoes);d.append(info);return d}
