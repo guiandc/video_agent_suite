@@ -98,17 +98,10 @@ def ver_video(pasta):
     return {"cortes": lista, "ignorados": ignorados(m)}
 
 
-def ver_tempo(pasta, estado):
+def ver_tempo():
     total = total_selecionado()
-    m = cuts.ler(pasta) if pasta else None
     return {"total": total, "alvo": project.alvo(situacao["projeto"]),
-            "tipo": project.tipo(situacao["projeto"]),
-            "atual": sum(c["fim"] - c["ini"] for c in cuts.montar(m)) if m else 0,
-            "opcoes": timing.opcoes(total, estado.get("tempos")),
-            # versões de antes não guardavam: nas "full" é a própria duração
-            "auto": estado.get("duracao_auto") or (
-                estado.get("duracao", 0) if pasta and pasta.name.startswith("full") else 0),
-            "sugerido": bool(estado.get("tempos")), "erro": estado.get("tempos_erro", "")}
+            "tipo": project.tipo(situacao["projeto"]), "opcoes": timing.opcoes(total)}
 
 
 def ver_versoes():
@@ -165,8 +158,6 @@ def etapas(estado):
         res.update(video="rodando",
                    roteiro={"analise": "pendente", "roteiro": "rodando", "montagem": "feito"}[agora],
                    relatorio="rodando" if agora == "montagem" else "pendente")
-    if agora == "tempo":
-        res["video"] = "rodando"
     res["legendas"] = "rodando" if agora == "legendas" else \
         "feito" if pasta and paths.arq(pasta, "legendas_pt.srt").exists() else "pendente"
     res["final"] = "rodando" if agora == "final" else \
@@ -221,7 +212,7 @@ def ver_estado():
             "projeto": situacao["projeto"].name if situacao["projeto"] else "",
             "incompleta": incompleta() and not ocupado,
             "thumb_data": data_thumb(pasta, estado), "legendas": ver_legendas(pasta), "arquivos": arquivos(),
-            "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "versoes": ver_versoes(), "tempo": ver_tempo(pasta, estado),
+            "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "versoes": ver_versoes(), "tempo": ver_tempo(),
             "perfis": profiles.listar(), "cadeado": project.cadeado(situacao["projeto"]),
             "trilha": ver_trilha(pasta), "modo": modo_atual(), "modos": [[k, n, pronto] for k, (n, pronto) in modes.MODOS.items()],
             "perfil": perfil_atual(),

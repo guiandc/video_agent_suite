@@ -2,6 +2,10 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.32.0 (30/12/2026)
+- A duração do vídeo passou para a aba Arquivos, ao lado do Modo: Automático, Curto (5 min), Médio (10 min), Longo (20 min) ou Personalizado. Já vale no primeiro processamento.
+- Saiu a sugestão de tempo da IA (opção "Recomendado"), o que poupa uma chamada ao modelo.
+
 ## 1.31.0 (30/12/2026)
 - Novo visual do filtro dos cortes: botão "Todos / Com fala", lista "Ordenar por" (Tempo ou Nota) e seta de crescente ou decrescente.
 

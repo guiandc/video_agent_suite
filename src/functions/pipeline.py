@@ -83,11 +83,7 @@ def montar_video(cfg, videos, pasta, fixos=()):
     frases = editor.decidir(cfg, [(a[0], a[2]) for a in analises])
     # o que o dono já decidiu vale mais que a IA
     montagem.fixar_frases(fixos, videos, frases)
-    # o texto de tudo o que foi gravado, para a sugestão de duração
-    paths.arq(pasta, "material.txt", True).write_text(timing.material(cfg, frases), encoding="utf-8")
     duracoes = [a[1]["duracao"] for a in analises]
-    # quanto daria só com os cortes essenciais, antes de encurtar para um alvo
-    cfg["duracao_auto"] = timing.duracao_estimada(cfg, frases, duracoes)
     if cfg.get("alvo_seg"):
         progress.passo("Encaixando no tempo escolhido")
     timing.encaixar(cfg, frases, duracoes)

@@ -1,75 +1,28 @@
-"""Duração do vídeo: sugere tempos e, se houver alvo, tira as frases menos importantes."""
-import json, re
+"""Duração do vídeo: se houver alvo, tira as frases menos importantes."""
 from agents import editor
 from utils import progress
 from utils.common import perguntar_ia
 
-# minutos: mínimo, máximo e o valor usado enquanto a IA não sugere outro
-FAIXAS = {"curto": (3, 7, 5), "medio": (7, 15, 10), "longo": (15, 25, 20)}
-# minutos gravados a partir dos quais a opção aparece
-MINIMO = {"curto": 4, "medio": 10, "longo": 19}
+# nome na tela, tipo (prefixo da versão), minutos e minutos gravados a partir dos quais dá para escolher
+DURACOES = {"curto": ("Curto", "short", 5, 7), "medio": ("Médio", "mid", 10, 13),
+            "longo": ("Longo", "long", 20, 23)}
 
 
-def opcoes(total_seg, sugestoes=None):
-    """Só oferece o que o material comporta: nunca mais que o total selecionado."""
-    total, s = total_seg / 60, sugestoes or {}
-    res = {}
-    for nome, (menor, maior, padrao) in FAIXAS.items():
-        if total >= MINIMO[nome]:
-            teto = min(maior, total * 0.8)
-            valor = s.get(nome, {}).get("minutos", padrao)
-            res[nome] = {"minutos": round(max(menor, min(teto, valor)), 1),
-                         "motivo": s.get(nome, {}).get("motivo", "")}
-    r = s.get("recomendado")
-    if r and total:
-        res = {"recomendado": {"minutos": round(min(r["minutos"], total * 0.9), 1),
-                               "motivo": r.get("motivo", "")}, **res}
-    return res
+def opcoes(total_seg):
+    """As durações prontas; só valem as que são menores que o material."""
+    return [{"tipo": tipo, "nome": nome, "minutos": minutos, "minimo": minimo,
+             "cabe": total_seg / 60 >= minimo}
+            for nome, tipo, minutos, minimo in DURACOES.values()]
 
 
-def material(cfg, por_arquivo):
-    """Tudo o que foi falado; se não couber no modelo, o resumo de cada parte."""
-    frases = [f for lista in por_arquivo for f in lista]
-    texto = "\n".join(f["texto"] for f in frases)
-    if len(texto) <= editor.LIMITE or not cfg["usar_ia"]:
-        return texto[:editor.LIMITE]
-    resumos = cfg.get("resumos") or [perguntar_ia(cfg, editor.RESUMO, editor.escrever_bloco(b))
-                                     for b in editor.dividir(frases)]
-    cada = editor.LIMITE // len(resumos)  # nenhuma parte fica de fora
-    return "\n\n".join(r[:cada] for r in resumos)
-
-
-def sugerir(cfg, total_seg, atual_seg, roteiro, falado):
-    sistema = (
-        "Você é editor de vlogs no YouTube. Avalie a densidade do material (quanto dele rende) e "
-        "sugira durações em minutos: recomendado (a melhor para este conteúdo), curto (entre 3 e "
-        "7), medio (entre 7 e 15) e longo (entre 15 e 25). Nunca mais que o material gravado. O "
-        "motivo é uma frase curta sobre o conteúdo, sem citar números. Responda só com JSON, com "
-        'as chaves "recomendado", "curto", "medio" e "longo", cada uma no formato '
-        '{"minutos": NUMERO, "motivo": "TEXTO"}.')
-    usuario = (f"GRAVADO: {total_seg / 60:.1f} min\nVÍDEO JÁ SEM ERROS: {atual_seg / 60:.1f} min\n"
-               f"ROTEIRO:\n{roteiro[:3000]}\nO QUE FOI FALADO:\n{falado}")
-    for tentativa in (1, 2):
-        try:
-            resposta = perguntar_ia(cfg, sistema, usuario)
-            dados = json.loads(re.search(r"\{.*\}", resposta, re.S).group(0))
-            res = {}
-            for k in (*FAIXAS, "recomendado"):
-                v = dados.get(k)
-                if isinstance(v, dict) and isinstance(v.get("minutos"), (int, float)):
-                    motivo = str(v.get("motivo", ""))[:160]
-                    if re.search(r"\d+\s*(min|h\b|hora)", motivo):  # não contradiz o número
-                        motivo = ""
-                    res[k] = {"minutos": float(v["minutos"]), "motivo": motivo}
-            r = res.get("recomendado")
-            if not r or not 0 < r["minutos"] <= total_seg / 60:
-                raise ValueError("o modelo sugeriu um tempo impossível para este material")
-            return res
-        except (AttributeError, json.JSONDecodeError):
-            erro = "o modelo não respondeu no formato esperado"
-        except Exception as e:
-            erro = str(e)
-    raise RuntimeError(erro)
+def alvo(tipo, minutos, total_seg):
+    """Minutos que valem para este material, ou None (automático)."""
+    if tipo == "full":
+        return None
+    pronta = next((o for o in opcoes(total_seg) if o["tipo"] == tipo), None)
+    if pronta:
+        return pronta["minutos"] if pronta["cabe"] else None
+    return minutos if minutos and minutos * 60 < total_seg else None
 
 
 def duracao_estimada(cfg, por_arquivo, duracoes):
@@ -136,7 +89,7 @@ def pontuar(cfg, trechos, por_vez=30):
     faltam = notas.count(None)
     if faltam > len(notas) / 2:
         raise RuntimeError("A IA não deu notas aos trechos, então não dá para encurtar o vídeo. "
-                           "Clique em ⟳ para tentar de novo.")
+                           "Processe de novo ou escolha a duração Automático.")
     if faltam:
         print(f"  aviso: {faltam} trecho(s) sem nota da IA; entraram como nota média")
     return [50 if n is None else n for n in notas]

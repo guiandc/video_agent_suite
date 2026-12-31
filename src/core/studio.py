@@ -82,8 +82,6 @@ def gerar_video(videos, pedido="", anterior=None, progresso=None, alvo_seg=None,
                         for c in clipes]
     estado.update(videos=videos, projeto=projeto, criado=time.time(),
                   duracao=sum(c["fim"] - c["ini"] for c in clipes))
-    # sem alvo, vale o tamanho real; com alvo, a estimativa feita antes de encurtar
-    estado["duracao_auto"] = cfg.get("duracao_auto", 0) if alvo_seg else estado["duracao"]
     salvar(pasta, estado)
     return pasta
 

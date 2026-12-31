@@ -238,13 +238,13 @@ def post(pagina):
             trava.release()
     elif pagina.path == "/alvo" and situacao["raiz"]:
         try:
-            minutos = dados.get("minutos")
-            if minutos is not None:
+            minutos, tipo = dados.get("minutos"), dados.get("tipo", "full")
+            if tipo == "custom" and minutos is not None:
                 minutos, total = round(float(minutos), 1), views.total_selecionado() / 60
                 if not 0.5 <= minutos < total:
                     raise RuntimeError(f"Escolha entre 0,5 min e menos que o material ({total:.1f} min).")
             actions.anotar()
-            project.escolher_alvo(situacao["projeto"], minutos, dados.get("tipo", "custom"))
+            project.escolher_alvo(situacao["projeto"], minutos if tipo == "custom" else None, tipo)
         except Exception as e:
             situacao["erro"] = str(e)
         finally:

@@ -90,7 +90,7 @@ def revisar(arq, nome):
 
 
 def alvo(arq):
-    """Duração escolhida, em minutos, ou None."""
+    """Minutos do tempo personalizado, ou None."""
     return json.loads(arq.read_text(encoding="utf-8")).get("alvo") if arq and arq.exists() else None
 
 
@@ -102,7 +102,7 @@ def tipo(arq):
 
 def escolher_alvo(arq, minutos, tipo="full"):
     dados = json.loads(arq.read_text(encoding="utf-8"))
-    dados.update(alvo=minutos, tipo=tipo if minutos else "full")
+    dados.update(alvo=minutos, tipo=tipo)
     escrever(arq, dados)
 
 

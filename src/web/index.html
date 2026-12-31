@@ -46,7 +46,7 @@ summary{cursor:pointer;font-weight:bold}
 #tira{margin-top:14px}#quadro_final{display:block;width:100%;max-height:52vh;background:#000;border-radius:10px}#quadro_final[hidden]{display:none}
 #barra{height:34px;position:relative;border-radius:8px;background:#2a2f3a;cursor:crosshair;touch-action:none;user-select:none}
 #barra u{position:absolute;top:0;bottom:0;width:3px;background:#ffd24d;pointer-events:none}#tira_hora{text-align:center;font-size:12px;margin:4px 0}
-.acoes{display:flex;align-items:center;gap:16px}#total_min{margin-left:auto}
+.acoes{display:flex;flex-wrap:wrap;align-items:center;gap:12px}#modo,#duracao{width:132px}#total_min{margin-left:auto}#min_pers{width:80px}
 .mini em{position:absolute;right:6px;bottom:6px;background:#000c;color:#fff;font-style:normal;font-size:11px;border-radius:5px;padding:1px 6px}#processar{font-size:16px;font-weight:bold;padding:11px 22px}
 #grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:12px}
 .video{position:relative;background:#1f232b;border:2px solid #4f7cff;border-radius:10px;padding:8px}
@@ -127,7 +127,7 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  <div id="linha_status"></div><div id="erro"></div>
  <div id="conteudo"><div class="caixa">
   <div id="arquivos">
-   <div class="acoes"><label>Modo <select id="modo" title="Como decidir o que importa no vídeo"></select></label><button id="processar"></button>
+   <div class="acoes"><label>Modo <select id="modo" title="Como decidir o que importa no vídeo"></select></label><label>Duração <select id="duracao" title="Tamanho do vídeo pronto"></select></label><span id="personalizado" hidden><input id="min_pers" type="number" min="0.5" step="0.5" placeholder="min" class="campo"> min</span><button id="processar"></button>
     <b id="total_min" title="Soma dos vídeos selecionados"></b></div>
    <p id="lista"></p>
    <small id="saida"></small>
@@ -139,7 +139,6 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
    <div class="linha_sons"><button class="chip" id="s_adicionar">+ Músicas</button><button class="chip" id="s_padrao">Salvar como padrão do perfil</button><button class="chip" id="s_restaurar">Voltar ao padrão</button></div>
   </div>
   <div id="aba_video">
-   <details><summary id="t_tempo"></summary><div id="tempo_video"></div></details>
    <details><summary id="t_ignorados"></summary><div id="ignorados"></div></details>
    <details><summary id="t_cortes"></summary>
     <p id="aviso_cortes" hidden>Devolver um trecho regrava a timeline.fcpxml. Se o DaVinci já a importou, importe de novo. Ao montar de novo, os devolvidos continuam no vídeo e os revisados continuam como estão.</p>
@@ -267,7 +266,7 @@ function mostrar(e){
  parte("grade",[e.raiz,e.arquivos,!!e.ocupado],()=>{grade.replaceChildren();for(const v of e.arquivos)grade.append(cartaoArquivo(v,!!e.ocupado))});
  abaVideo(e);
  parte("versoes",[e.raiz,e.versoes,!!e.ocupado],()=>desenharVersoes(e));
- parte("tempo",[e.raiz,e.tempo,e.pasta,!!e.ocupado],()=>desenharTempo(e));
+ desenharDuracao(e);
 
  previa.replaceChildren();const thumb=e.itens.thumbnail;
  if(escolha&&escolha.pasta!==e.pasta)escolha=null;
@@ -456,22 +455,19 @@ function desenharVersoes(e){
   if(!n){const s=texto("em","newest");nome.append(" ",s)}
   b.append(nome,texto("small",`${dois(d.getDate())}/${dois(d.getMonth()+1)} ${dois(d.getHours())}:${dois(d.getMinutes())} · ${minutos(v.duracao/60)}`));
   b.className=v.atual?"atual":"";b.disabled=!!e.ocupado;caixa.append(b)})}
-function desenharTempo(e){
- const t=e.tempo,nomes={recomendado:"Recomendado",curto:"Curto",medio:"Médio",longo:"Longo"},tipos={recomendado:"rec",curto:"short",medio:"mid",longo:"long"};
- t_tempo.textContent="Duração do vídeo · "+(t.alvo?`alvo de ${minutos(t.alvo)}`:"automática");tempo_video.replaceChildren();
- tempo_video.append(texto("p",`Gravado: ${minutos(t.total/60)}`+(t.atual?` · vídeo atual: ${minutos(t.atual/60)}`:"")+". O alvo é aproximado: só saem frases inteiras."));
- const linha=document.createElement("div");linha.className="chips";
- const chip=(rotulo,valor,tipo,dica)=>{const b=botao(rotulo,()=>enviar("/alvo",{minutos:valor,tipo}));b.className="chip"+((t.alvo?t.tipo:"full")==tipo?" marcado":"");b.title=dica||"";b.disabled=!!e.ocupado;linha.append(b)};
- chip("Automático"+(t.auto?` · ${minutos(t.auto/60)}`:""),null,"full","Só os cortes essenciais, sem alvo");
- for(const [k,o] of Object.entries(t.opcoes))chip(`${nomes[k]} · ${minutos(o.minutos)}`,o.minutos,tipos[k],o.motivo);
- tempo_video.append(linha);
- const rec=t.opcoes.recomendado;if(rec&&rec.motivo)tempo_video.append(texto("small","Recomendado: "+rec.motivo));
- if(e.etapas.video=="rodando"&&e.ocupado.startsWith("Calculando")){const p=texto("p"," Calculando a duração recomendada..."),i=document.createElement("span");i.className="icone rodando";i.style.display="inline-block";p.prepend(i);tempo_video.append(p)}
- else if(e.pasta&&!t.sugerido){const p=texto("p",t.erro?"Não foi possível sugerir um tempo: "+t.erro+" ":"Esta versão não tem sugestão de tempo. "),b=botao("⟳",()=>pedir("tempo",""));
-  if(t.erro)p.style.color="#ff7b7b";b.className="chip";b.title="Tentar de novo";b.disabled=!!e.ocupado;p.append(b);tempo_video.append(p)}
- if(t.total/60>=4){const p=document.createElement("p"),i=document.createElement("input");i.type="number";i.min=.5;i.step=.5;i.placeholder="min";i.style.width="80px";i.className="campo";
-  const usar=botao("Usar",()=>i.value&&enviar("/alvo",{minutos:Number(i.value),tipo:"custom"}));usar.className="chip";p.append("Outro (minutos): ",i," ",usar);tempo_video.append(p)}
- const acoes=document.createElement("p"),r=botao(e.pasta?"Reprocessar":"Processar",()=>pedir("tudo",""));r.disabled=!!e.ocupado;acoes.append(r);tempo_video.append(acoes)}
+function desenharDuracao(e){
+ const t=e.tempo,prontas=t.opcoes;
+ opcoes(duracao,[["full","Automático"],...prontas.map(o=>[o.tipo,`${o.nome} · ${o.minutos} min`+(o.cabe?"":` (grave ${o.minimo} min)`)]),["custom","Personalizado"]],
+  // versões de antes guardavam outros tipos com minutos: aparecem como personalizado
+  ["full","custom",...prontas.map(o=>o.tipo)].includes(t.tipo)?t.tipo:"custom");
+ for(const o of duracao.options)o.disabled=prontas.some(p=>p.tipo==o.value&&!p.cabe);
+ duracao.disabled=min_pers.disabled=!!e.ocupado;
+ personalizado.hidden=duracao.value!="custom";
+ if(document.activeElement!==min_pers)min_pers.value=t.alvo||"";
+}
+duracao.onchange=()=>{duracao.blur();enviar("/alvo",{tipo:duracao.value,minutos:duracao.value=="custom"&&Number(min_pers.value)||null})};
+let gravando_tempo;
+min_pers.onchange=()=>gravando_tempo=enviar("/alvo",{tipo:"custom",minutos:Number(min_pers.value)||null});
 function cartaoIgnorado(v,mostrarTudo){
  const d=document.createElement("div"),info=document.createElement("div"),botoes=document.createElement("div"),q="?n="+encodeURIComponent(v.nome);
  d.className="corte"+(v.revisado?" revisado":"");
@@ -602,7 +598,7 @@ async function atualizarLogs(){try{const t=(await (await fetch("/logs")).json())
  if(logs.textContent!==t){const noFim=logs.scrollTop+logs.clientHeight>=logs.scrollHeight-20||!logs.textContent;logs.textContent=t;if(noFim)logs.scrollTop=logs.scrollHeight}}catch{}}
 for(const a of document.querySelectorAll(".ver_logs"))a.onclick=()=>{registro.hidden=false;logs.textContent="";atualizarLogs();relogio=setInterval(atualizarLogs,2000)};
 fechar_logs.onclick=()=>{registro.hidden=true;clearInterval(relogio)};
-copiar_logs.onclick=()=>navigator.clipboard.writeText(logs.textContent);processar.onclick=()=>pedir("tudo","");abrir_pasta.onclick=()=>enviar("/pasta",{});abrir_gimp.onclick=()=>enviar("/gimp",{});
+copiar_logs.onclick=()=>navigator.clipboard.writeText(logs.textContent);processar.onclick=async()=>{await gravando_tempo;pedir("tudo","")};abrir_pasta.onclick=()=>enviar("/pasta",{});abrir_gimp.onclick=()=>enviar("/gimp",{});
 const atualizar=async()=>{try{mostrar(await (await fetch("/estado")).json())}catch{}};
 atualizar();setInterval(atualizar,1500);
 </script>

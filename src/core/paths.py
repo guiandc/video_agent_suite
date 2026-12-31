@@ -8,7 +8,7 @@ PASTAS = {"timeline.fcpxml": "video", "timeline_cronologica.fcpxml": "video",
           "roteiro.md": "roteiro", "titulo.txt": "textos", "descricao.txt": "textos",
           "tags.txt": "textos",
           "relatorio.md": "", "estado.json": "_sistema", "montagem.json": "_sistema",
-          "material.txt": "_sistema", "previas": "_sistema", "traducoes.json": "_sistema",
+          "previas": "_sistema", "traducoes.json": "_sistema",
           "legendas_pt.srt": "legendas", "legendas_en.srt": "legendas"}
 
 

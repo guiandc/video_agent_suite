@@ -3,7 +3,7 @@ import time
 import traceback
 from agents import timing, subtitles
 from core import studio, project, paths, modes
-from functions import pipeline, cuts, soundtrack
+from functions import pipeline, soundtrack
 from utils import progress
 from utils.common import USUARIO
 from web import actions, views
@@ -23,21 +23,17 @@ def executar(dados):
             actions.anotar()  # antes de processar, para poder retomar se parar no meio
             modes.validar(views.modo_atual())  # projeto de versão mais nova, com outro modo
             actions.endireitar(situacao["videos"])
-            if not situacao["pasta"]:  # a primeira passada é o pré-filtro, sem alvo
-                project.escolher_alvo(situacao["projeto"], None)
-            alvo = project.alvo(situacao["projeto"])
-            alvo = alvo * 60 if alvo and alvo * 60 < views.total_selecionado() else None
+            tipo = project.tipo(situacao["projeto"])
+            minutos = timing.alvo(tipo, project.alvo(situacao["projeto"]), views.total_selecionado())
+            if tipo == "custom" and not minutos:
+                raise RuntimeError("Digite um tempo personalizado menor que o material, "
+                                   "ou escolha outra duração.")
             situacao["pasta"] = studio.gerar_video(
                 situacao["videos"], pedido, situacao["pasta"],
-                lambda e: situacao.update(etapa=e), alvo,
-                project.tipo(situacao["projeto"]) if alvo else "full", situacao["projeto"].name)
+                lambda e: situacao.update(etapa=e), minutos * 60 if minutos else None,
+                tipo if minutos else "full", situacao["projeto"].name)
             paths.saida(situacao["pasta"], True)
             actions.anotar()
-        if acao in ("video", "tudo", "tempo"):
-            progress.passo()
-            situacao["ocupado"] = "Calculando a duração recomendada..."
-            situacao["etapa"] = "tempo"
-            sugerir_tempos(situacao["pasta"])
         if acao == "trilha":
             progress.passo("Montando a trilha")
             situacao["ocupado"] = "Montando a trilha..."
@@ -93,22 +89,3 @@ def executar(dados):
         print(f"Fim: {acao} em {time.time() - inicio:.0f} s")
         situacao["ocupado"] = situacao["etapa"] = ""
         trava.release()
-
-
-def sugerir_tempos(pasta):
-    """Uma falha não estraga o vídeo: fica anotada para a tela mostrar o motivo."""
-    estado = studio.carregar(pasta)
-    def ler(nome):
-        arq = paths.arq(pasta, nome)
-        return arq.read_text(encoding="utf-8") if arq.exists() else ""
-    try:
-        m = cuts.ler(pasta)
-        atual = sum(c["fim"] - c["ini"] for c in cuts.montar(m)) if m else 0
-        estado["tempos"] = timing.sugerir(
-            pipeline.carregar_config(), views.total_selecionado(), atual, ler("roteiro.md"),
-            ler("material.txt") or studio.resumo(estado))
-        estado.pop("tempos_erro", None)
-    except Exception as e:
-        traceback.print_exc()
-        estado["tempos_erro"] = str(e)
-    studio.salvar(pasta, estado)
