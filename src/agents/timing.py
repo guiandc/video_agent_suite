@@ -3,16 +3,18 @@ from agents import editor
 from utils import progress
 from utils.common import perguntar_ia
 
-# nome na tela, tipo (prefixo da versão), minutos e minutos gravados a partir dos quais dá para escolher
-DURACOES = {"curto": ("Curto", "short", 5, 7), "medio": ("Médio", "mid", 10, 13),
-            "longo": ("Longo", "long", 20, 23)}
+# nome na tela, tipo (prefixo da versão), faixa em minutos (de, até), o tempo que o programa mira
+# e os minutos gravados a partir dos quais dá para escolher
+DURACOES = {"curto": ("Curto", "short", 3, 7, 5, 4), "medio": ("Médio", "mid", 7, 15, 10, 10),
+            "longo": ("Longo", "long", 15, 25, 20, 19)}
 
 
 def opcoes(total_seg):
-    """As durações prontas; só valem as que são menores que o material."""
-    return [{"tipo": tipo, "nome": nome, "minutos": minutos, "minimo": minimo,
-             "cabe": total_seg / 60 >= minimo}
-            for nome, tipo, minutos, minimo in DURACOES.values()]
+    """As faixas prontas; com pouco material, mira abaixo do padrão, sem sair da faixa."""
+    total = total_seg / 60
+    return [{"tipo": tipo, "nome": nome, "de": de, "ate": ate, "minimo": minimo,
+             "minutos": round(max(de, min(padrao, total * 0.8)), 1), "cabe": total >= minimo}
+            for nome, tipo, de, ate, padrao, minimo in DURACOES.values()]
 
 
 def alvo(tipo, minutos, total_seg):
