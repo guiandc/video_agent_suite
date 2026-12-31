@@ -56,7 +56,14 @@ summary{cursor:pointer;font-weight:bold}
 #tira{margin-top:14px}#quadro_final{display:block;width:100%;max-height:52vh;background:#000;border-radius:10px}#quadro_final[hidden]{display:none}
 #barra{height:34px;position:relative;border-radius:8px;background:#2a2f3a;cursor:crosshair;touch-action:none;user-select:none}
 #barra u{position:absolute;top:0;bottom:0;width:3px;background:#ffd24d;pointer-events:none}#tira_hora{text-align:center;font-size:12px;margin:4px 0}
-.acoes{display:flex;flex-wrap:wrap;align-items:center;gap:12px}#modo{width:110px}#duracao{width:170px}#total_min{margin-left:auto}#min_pers{width:80px}
+.acoes{display:flex;flex-wrap:wrap;align-items:center;gap:12px}#modo{width:88px}#duracao{width:136px}
+.grupo{display:flex;align-items:center;gap:6px}.ajuda{position:relative;display:inline-flex}
+.info{width:18px;height:18px;padding:0;margin:0;border:1px solid #9aa0aa;border-radius:50%;background:transparent;color:#9aa0aa;font:italic 12px/1 serif;cursor:help}
+.quadro{display:none;position:absolute;top:100%;left:-12px;z-index:10;width:max-content;max-width:min(320px,80vw);padding-top:8px}
+.ajuda:hover .quadro,.ajuda:focus-within .quadro{display:block}
+.quadro{font-size:13px;line-height:1.4}.quadro::before{content:"";position:absolute;inset:8px 0 0;background:#2a2f39;border:1px solid #4a505d;border-radius:8px;z-index:-1}
+.quadro>*{display:block;margin:0 14px 8px}.quadro>:first-child{margin-top:12px}.quadro>:last-child{margin-bottom:12px}
+.quadro table{display:table;border-collapse:collapse;margin:12px 14px}.quadro td{padding:3px 0;border:0;vertical-align:top}.quadro td+td{padding-left:20px;color:#9aa0aa;text-align:right}#total_min{margin-left:auto}#min_pers{width:80px}
 .mini em{position:absolute;right:6px;bottom:6px;background:#000c;color:#fff;font-style:normal;font-size:11px;border-radius:5px;padding:1px 6px}#processar{font-size:16px;font-weight:bold;padding:11px 22px}
 #grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:12px}
 .video{position:relative;background:#1f232b;border:2px solid #4f7cff;border-radius:10px;padding:8px}
@@ -137,7 +144,11 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
  <div id="linha_status"></div><div id="erro"></div>
  <div id="conteudo"><div class="caixa">
   <div id="arquivos">
-   <div class="acoes"><label>Modo <select id="modo" title="Como decidir o que importa no vídeo"></select></label><label>Duração <select id="duracao" title="Tamanho do vídeo pronto"></select></label><span id="personalizado" hidden><input id="min_pers" type="number" min="0.5" step="0.5" placeholder="min" class="campo"> min</span><button id="processar"></button>
+   <div class="acoes"><span class="grupo"><label for="modo">Modo</label><span class="ajuda"><button type="button" class="info" aria-label="Sobre os modos">i</button><span class="quadro">
+     <b>Vlog</b><span>Decide pela fala, vendo o material inteiro. Sai o erro refeito (fica a tentativa mais fluida), a repetição e a conversa fora do assunto; na dúvida, fica. Os silêncios entre as falas saem, e vídeo sem fala entra com até 8 s.</span><span>Com uma duração escolhida, a IA dá nota a cada trecho e saem primeiro os de menor nota.</span>
+     <b>Em breve</b><span>Gameplay história: ritmo mais lento.<br>Gameplay competitivo: reações e jogadas.<br>Edit com música: cortes guiados pela música.</span></span></span>
+     <select id="modo"></select></span><span class="grupo"><label for="duracao">Duração</label><span class="ajuda"><button type="button" class="info" aria-label="Sobre as durações">i</button><span class="quadro"><table id="faixas"></table></span></span>
+     <select id="duracao"></select></span><span id="personalizado" hidden><input id="min_pers" type="number" min="0.5" step="0.5" placeholder="min" class="campo"> min</span><button id="processar"></button>
     <b id="total_min" title="Soma dos vídeos selecionados"></b></div>
    <p id="lista"></p>
    <small id="saida"></small>
@@ -300,7 +311,7 @@ function mostrar(e){
   b.className="balao";s.textContent=p.texto||p;x.textContent="✕";x.title="Remover este pedido";
   x.onclick=()=>enviar("/remover",{tipo:t.item,indice:n});b.append(s,x);historico.append(b)});
  historico.scrollTop=historico.scrollHeight;
- document.querySelectorAll("main button:not(#parar):not(.copiar):not(.filtro)").forEach(b=>b.disabled=!!e.ocupado);
+ document.querySelectorAll("main button:not(#parar):not(.copiar):not(.filtro):not(.info)").forEach(b=>b.disabled=!!e.ocupado);
  davinci.disabled=!!e.ocupado||!e.cortes; // só com algo processado
  if(tela=="sons")recarregar.disabled=!!e.ocupado||!e.trilha;marca.disabled=!!e.ocupado;
 }
@@ -467,10 +478,12 @@ function desenharVersoes(e){
   b.className=v.atual?"atual":"";b.disabled=!!e.ocupado;caixa.append(b)})}
 function desenharDuracao(e){
  const t=e.tempo,prontas=t.opcoes;
- opcoes(duracao,[["full","Automático"],...prontas.map(o=>[o.tipo,`${o.nome} · ${o.de} a ${o.ate} min`+(o.cabe?"":` (grave ${o.minimo} min)`)]),["custom","Personalizado"]],
+ opcoes(duracao,[["full","Automático"],...prontas.map(o=>[o.tipo,o.nome]),["custom","Personalizado"]],
   // versões de antes guardavam outros tipos com minutos: aparecem como personalizado
   ["full","custom",...prontas.map(o=>o.tipo)].includes(t.tipo)?t.tipo:"custom");
  for(const o of duracao.options)o.disabled=prontas.some(p=>p.tipo==o.value&&!p.cabe);
+ faixas.replaceChildren(...[["Automático","só os cortes essenciais"],...prontas.map(o=>[o.nome,`${o.de} a ${o.ate} min`+(o.cabe?"":` · grave ${o.minimo} min`)]),["Personalizado","o tempo que você digitar"]]
+  .map(([a,b])=>{const l=document.createElement("tr");l.append(texto("td",a),texto("td",b));return l}));
  duracao.disabled=min_pers.disabled=!!e.ocupado;
  personalizado.hidden=duracao.value!="custom";
  if(document.activeElement!==min_pers)min_pers.value=t.alvo||"";

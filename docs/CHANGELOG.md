@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.35.0 (31/12/2026)
+- Ícone "i" ao lado de Modo e de Duração explica as opções; a lista de duração voltou a mostrar só os nomes.
+
 ## 1.34.1 (30/12/2026)
 - A lista de duração mostra as faixas: Curto 3 a 7 min, Médio 7 a 15 min e Longo 15 a 25 min. Voltaram os mínimos de material: 4, 10 e 19 min.
 
