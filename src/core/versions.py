@@ -1,4 +1,6 @@
-"""Cada processamento é uma versão: edicao/<tipo>-vN. O número só aumenta."""
+"""Cada processamento é uma versão: edicao/vNNN-<tipo>. O número só aumenta.
+
+As de antes (<tipo>-vN) continuam com o nome que têm."""
 import json, re
 from pathlib import Path
 from core import paths
@@ -7,8 +9,8 @@ TIPOS = ("full", "rec", "short", "mid", "long", "custom")
 
 
 def numero(pasta):
-    r = re.search(r"-v(\d+)$", pasta.name)
-    return int(r[1]) if r else 0
+    r = re.search(r"^v(\d+)-|-v(\d+)$", pasta.name)
+    return int(r[1] or r[2]) if r else 0
 
 
 def pastas(raiz):
@@ -20,7 +22,7 @@ def pastas(raiz):
 
 def nova(raiz, tipo="full"):
     n = max((numero(p) for p in pastas(raiz)), default=0) + 1
-    return Path(raiz) / "edicao" / f"{tipo if tipo in TIPOS else 'full'}-v{n}"
+    return Path(raiz) / "edicao" / f"v{n:03d}-{tipo if tipo in TIPOS else 'full'}"
 
 
 def do_projeto(raiz, projeto, videos):

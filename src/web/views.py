@@ -56,6 +56,17 @@ def incompleta():
 DURACOES = {}  # (caminho, tamanho) -> segundos, para não chamar o ffprobe a cada atualização
 
 
+def preparar(raiz, videos):
+    """Lê os vídeos um a um antes de abrir o projeto, para a tela mostrar o avanço."""
+    todos = [*videos, *(str(raiz / n) for n in project.de_fora(raiz, videos))]
+    try:
+        for n, video in enumerate(todos):
+            situacao["carregando"] = {"atual": n, "total": len(todos)}
+            duracao(video)
+    finally:
+        situacao["carregando"] = None
+
+
 def duracao(video):
     """Segundos do vídeo, ou 0 se não der para ler."""
     p = Path(video)
@@ -198,7 +209,7 @@ def etapas(estado):
 def data_thumb(pasta, estado):
     """Muda quando o JPG é exportado de novo pelo GIMP, e a tela recarrega."""
     item = estado.get("itens", {}).get("thumbnail")
-    arq = paths.jpg(pasta, item["arquivo"]) if item else None
+    arq = paths.thumbs(pasta) / item["arquivo"] if item else None
     return arq.stat().st_mtime if arq and arq.exists() else 0
 
 
@@ -235,7 +246,7 @@ def ver_estado():
     estado = (studio.carregar(pasta) if pasta else None) or {}
     roteiro = paths.arq(pasta, "roteiro.md") if pasta else None
     relatorio = paths.arq(pasta, "relatorio.md") if pasta else None
-    return {**ver_video(pasta), "etapas": etapas(estado),
+    return {**ver_video(pasta), "etapas": etapas(estado), "carregando": situacao["carregando"],
             "projeto": situacao["projeto"].name if situacao["projeto"] else "",
             "incompleta": incompleta() and not ocupado,
             "thumb_data": data_thumb(pasta, estado), "legendas": ver_legendas(pasta), "arquivos": arquivos(),
@@ -244,7 +255,6 @@ def ver_estado():
             "trilha": ver_trilha(pasta), "modo": modo_atual(), "modos": [[k, n, pronto] for k, (n, pronto) in modes.MODOS.items()],
             "perfil": perfil_atual(),
             "sons": ver_sons(sons_do_video(), perfil_atual()) if situacao["videos"] else None,
-            "saida_video": getattr(paths.video_na_saida(pasta), "name", "") if pasta else "",
             "ocupado": ocupado, "andamento": agora, "aviso": aviso, "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
             "xml": str(paths.arq(pasta, "timeline.fcpxml")) if pasta else "",
             "pasta": str(pasta or ""), "itens": itens_da_tela(estado),

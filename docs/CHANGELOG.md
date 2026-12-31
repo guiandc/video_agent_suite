@@ -2,6 +2,11 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.34.0 (30/12/2026)
+- Criar e abrir projeto mostram uma barra de progresso.
+- As versões passam a se chamar v001-full, v002-mid, com o número na frente. As antigas mantêm o nome.
+- Saiu a pasta `output/`: a thumbnail volta a ser editada na pasta da versão e o vídeo final é escolhido pelo botão. As pastas `output/` já criadas não são apagadas.
+
 ## 1.33.0 (30/12/2026)
 - Corte por take repetido ganhou o botão "Comparar": mostra o trecho cortado ao lado do que ficou no vídeo, com "Usar este no lugar". Para aparecer, reprocesse o vídeo.
 - Corte sem nota mostra um traço cinza no canto.

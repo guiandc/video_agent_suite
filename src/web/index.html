@@ -45,6 +45,10 @@ summary{cursor:pointer;font-weight:bold}
 .lado.dentro{border-color:#4ccb7a}.tit{font-size:13px;font-weight:700;color:#ff8a8a}.dentro .tit{color:#4ccb7a}
 .lado .mini,.lado .mini img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}.lado p{margin:0;flex:1}.lado button{margin:0}
 .lado .motivo{color:#9aa0aa;font-size:13px;padding:8px 0}.corte .acoes{gap:8px}.corte button.sec{background:#15171c;border:1px solid #3a3f4b;color:#eee;margin:0}
+#carregando{position:fixed;inset:0;z-index:20;background:#000a;display:flex;align-items:center;justify-content:center}#carregando[hidden]{display:none}
+#carregando>div{width:min(420px,90vw);background:#1f232b;border-radius:12px;padding:18px}#carregando p{margin:0 0 12px}
+.trilho{height:8px;background:#15171c;border-radius:4px;overflow:hidden}.trilho u{display:block;height:100%;background:#4f7cff;border-radius:4px}
+.trilho u.indo{width:35%;animation:indo 1.2s ease-in-out infinite}@keyframes indo{from{margin-left:-35%}to{margin-left:100%}}
 .nota{position:absolute;top:10px;right:10px;min-width:30px;text-align:center;padding:3px 8px;border-radius:8px;font-weight:700;color:#111}
 .mini{position:relative;width:160px;flex:none;align-self:flex-start;cursor:pointer}.mini img{width:160px;height:90px;object-fit:cover;cursor:pointer}
 .mini span{position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:#000a;display:flex;align-items:center;justify-content:center}
@@ -186,6 +190,7 @@ nav #versoes button.atual{background:#2c3a63}#versoes small{color:#999}#versoes 
 <div id="pergunta" hidden role="dialog" aria-modal="true"><div><p>Você fez alterações neste perfil e não salvou. Quer salvar?</p>
  <button id="p_salvar">Salvar</button> <button class="chip" id="p_descartar">Não salvar</button> <button class="chip" id="p_ficar">Continuar editando</button></div></div>
 <div id="registro" hidden><div><button id="copiar_logs">Copiar</button> <button id="fechar_logs">Fechar</button></div><pre></pre></div>
+<div id="carregando" hidden><div><p id="carregando_texto"></p><div class="trilho"><u id="carregando_barra"></u></div></div></div>
 <div id="janela" hidden><video controls></video><button>Fechar</button></div>
 <script>
 // item: o que é gerado e recebe os pedidos (o roteiro muda junto com o vídeo)
@@ -441,10 +446,9 @@ const soltar=()=>{escolha=null;desenhado="";mostrar(estado)};
 cancelar.onclick=soltar;
 usar.onclick=async()=>{if(await enviar("/acao",{acao:"thumbnail",momento:ponto}))soltar()};
 function desenharFinal(e){
- previa.append(texto("p","Edite no DaVinci e exporte o vídeo pronto para a pasta output do projeto. Título, descrição com capítulos, legendas e thumbnail são feitos a partir dele. Se exportar de novo, escolha de novo: esses itens são refeitos."));
+ previa.append(texto("p","Edite no DaVinci, exporte o vídeo pronto e escolha o arquivo aqui. Título, descrição com capítulos, legendas e thumbnail são feitos a partir dele. Se exportar de novo, escolha de novo: esses itens são refeitos."));
  if(e.final)previa.append(texto("p",`Vídeo final: ${e.final.arquivo} (${relogio_de(e.final.duracao)})`));
- if(e.saida_video)previa.append(botao(`Usar ${e.saida_video} (pasta output)`,()=>enviar("/final",{da_saida:true})));
- const b=botao(e.final?"Escolher outro vídeo final":"Escolher vídeo final",()=>enviar("/final",{}));if(e.saida_video)b.className="chip";previa.append(b)}
+ const b=botao(e.final?"Escolher outro vídeo final":"Escolher vídeo final",()=>enviar("/final",{}));previa.append(b)}
 function desenharLegendas(e){
  const linha=document.createElement("div");linha.className="chips";
  for(const [k,nome] of [["pt","Português"],["en","English"]]){
@@ -621,7 +625,16 @@ const tocador=janela.querySelector("video");
 function assistir(src,reserva){tocador.onerror=()=>{if(reserva&&janela.hidden===false){tocador.src=reserva;reserva=null;tocador.play().catch(()=>{})}};tocador.src=src;janela.hidden=false;tocador.play().catch(()=>{})}
 function fechar(){tocador.onerror=null;janela.hidden=true;tocador.pause();tocador.removeAttribute("src")}
 janela.onclick=ev=>{if(ev.target!==tocador)fechar()};document.addEventListener("keydown",ev=>{if(ev.key=="Escape")fechar()});
-novo.onclick=()=>enviar("/videos",{});abrir_p.onclick=()=>enviar("/abrir",{});marca.onclick=()=>enviar("/fechar",{});
+// criar e abrir projeto: avisa na hora e, depois da janela de escolha, mostra quantos vídeos já leu
+async function abrirProjeto(url,titulo){
+ const mostrarAvanco=a=>{carregando_texto.textContent=a?`${titulo}: lendo vídeo ${a.atual+1} de ${a.total}`:`${titulo}: escolha na janela que abriu`;
+  carregando_barra.className=a?"":"indo";carregando_barra.style.width=a?`${100*(a.atual+1)/a.total}%`:""};
+ mostrarAvanco();carregando.hidden=false;
+ let esperando=true;
+ (async()=>{while(esperando){await new Promise(r=>setTimeout(r,300));
+  try{const e=await (await fetch("/estado")).json();if(esperando)mostrarAvanco(e.carregando)}catch{}}})();
+ try{await enviar(url,{})}finally{esperando=false;carregando.hidden=true}}
+novo.onclick=()=>abrirProjeto("/videos","Novo projeto");abrir_p.onclick=()=>abrirProjeto("/abrir","Abrindo projeto");marca.onclick=()=>enviar("/fechar",{});
 const logs=registro.querySelector("pre");let relogio;
 async function atualizarLogs(){try{const t=(await (await fetch("/logs")).json()).texto;
  if(logs.textContent!==t){const noFim=logs.scrollTop+logs.clientHeight>=logs.scrollHeight-20||!logs.textContent;logs.textContent=t;if(noFim)logs.scrollTop=logs.scrollHeight}}catch{}}

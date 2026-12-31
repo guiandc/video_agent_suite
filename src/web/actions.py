@@ -52,6 +52,7 @@ def anotar():
 
 def abrir_projeto(arquivo):
     raiz, videos, edicao = project.ler(arquivo)
+    views.preparar(raiz, videos)
     situacao.update(raiz=raiz, videos=videos, pasta=edicao, projeto=Path(arquivo),
                     perfil=project.perfil(Path(arquivo)), sons=None, modo=None)
     faltam = [Path(v).name for v in videos if not Path(v).is_file()]
