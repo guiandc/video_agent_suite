@@ -42,6 +42,16 @@ def ver_sons(sons, ident):
         for m in profiles.biblioteca(ident, pasta_musicas())], "momentos": music.MOMENTOS}
 
 
+def audio_atual():
+    """As faixas do perfil, com o que o dono mudou só neste projeto. -> (faixas, mudou)"""
+    faixas = profiles.ler(perfil_atual())["faixas"]
+    usos = situacao["videos"] and (project.audio(situacao["projeto"]) or situacao["audio"])
+    if not usos:
+        return faixas, False
+    novas = [{**f, "uso": u} for f, u in zip(faixas, usos)]
+    return novas, novas != faixas
+
+
 def modo_atual():
     return project.modo(situacao["projeto"]) or situacao["modo"] or modes.PADRAO
 
@@ -253,7 +263,7 @@ def ver_estado():
             "raiz": str(situacao["raiz"] or ""), "versao": VERSAO, "versoes": ver_versoes(), "tempo": ver_tempo(),
             "perfis": profiles.listar(), "cadeado": project.cadeado(situacao["projeto"]),
             "trilha": ver_trilha(pasta), "modo": modo_atual(), "modos": [[k, n, pronto] for k, (n, pronto) in modes.MODOS.items()],
-            "perfil": perfil_atual(), "audio": profiles.ler(perfil_atual())["faixas"],
+            "perfil": perfil_atual(), **dict(zip(("audio", "audio_mudou"), audio_atual())),
             "sons": ver_sons(sons_do_video(), perfil_atual()) if situacao["videos"] else None,
             "ocupado": ocupado, "andamento": agora, "aviso": aviso, "erro": situacao["erro"], "videos": [Path(v).name for v in situacao["videos"]],
             "xml": str(paths.arq(pasta, "timeline.fcpxml")) if pasta else "",

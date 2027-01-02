@@ -137,9 +137,8 @@ def _livre(p, modelo="el_{}.png"):
     return modelo.format(n)
 
 
-def ouvir(ident):
+def ouvir(faixas):
     """Faixas (a partir de 0) marcadas como Fala."""
-    faixas = _carregar(pasta(ident))["faixas"]
     return [i for i, f in enumerate(faixas) if f["uso"] == "fala"] or [0]
 
 

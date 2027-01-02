@@ -3,6 +3,7 @@ import time
 import traceback
 from agents import timing, subtitles
 from core import studio, project, modes
+from core import profiles
 from functions import pipeline, soundtrack
 from utils import progress
 from utils.common import USUARIO
@@ -32,7 +33,7 @@ def executar(dados):
                 situacao["videos"], pedido, situacao["pasta"],
                 lambda e: situacao.update(etapa=e), minutos * 60 if minutos else None,
                 tipo if minutos else "full", situacao["projeto"].name,
-                views.perfil_atual())
+                profiles.ouvir(views.audio_atual()[0]))
             actions.anotar()
         if acao == "trilha":
             progress.passo("Montando a trilha")

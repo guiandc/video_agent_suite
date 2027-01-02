@@ -144,7 +144,7 @@ def post(pagina):
                 raiz = pipeline.raiz(videos)
                 views.preparar(raiz, videos)
                 situacao.update(raiz=raiz, videos=videos, pasta=pasta, perfil=profiles.ultimo(),
-                                sons=None, modo=None,
+                                sons=None, modo=None, audio=None,
                                 projeto=project.achar(raiz, videos))
                 if situacao["projeto"]:
                     actions.abrir_projeto(situacao["projeto"])
@@ -272,6 +272,13 @@ def post(pagina):
             situacao["erro"] = str(e)
         finally:
             trava.release()
+    elif pagina.path == "/audio" and situacao["videos"]:
+        try:
+            actions.mudar_audio(dados)
+        except Exception as e:
+            situacao["erro"] = str(e)
+        finally:
+            trava.release()
     elif pagina.path == "/sons" and situacao["videos"]:
         try:
             actions.mudar_sons(dados)
@@ -288,7 +295,7 @@ def post(pagina):
         finally:
             trava.release()
     elif pagina.path == "/fechar":
-        situacao.update(pasta=None, videos=[], raiz=None, projeto=None, perfil=None, sons=None, modo=None)
+        situacao.update(pasta=None, videos=[], raiz=None, projeto=None, perfil=None, sons=None, modo=None, audio=None)
         trava.release()
     elif pagina.path in ("/cortes", "/trocar", "/revisado", "/davinci", "/gimp") and situacao["pasta"]:
         try:

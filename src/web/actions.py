@@ -38,6 +38,22 @@ def mudar_modo(ident):
         project.anotar_modo(situacao["projeto"], ident)
 
 
+def mudar_audio(dados):
+    """Um clique alterna Fala, Som e Ignorar só neste projeto; sem faixa, volta ao padrão."""
+    faixas = profiles.ler(views.perfil_atual())["faixas"]
+    padrao = [f["uso"] for f in faixas]
+    usos = None
+    if "faixa" in dados:
+        usos = [f["uso"] for f in views.audio_atual()[0]]
+        i = int(dados["faixa"])
+        usos[i] = profiles.USOS[(profiles.USOS.index(usos[i]) + 1) % len(profiles.USOS)]
+        if usos == padrao:  # de volta ao padrão: o projeto torna a seguir o perfil
+            usos = None
+    situacao["audio"] = usos
+    if situacao["projeto"]:
+        project.anotar_audio(situacao["projeto"], usos)
+
+
 def anotar():
     """Grava o arquivo do projeto com o que está carregado."""
     situacao["projeto"] = project.gravar(situacao["raiz"], situacao["videos"],
@@ -45,6 +61,8 @@ def anotar():
     project.anotar_perfil(situacao["projeto"], situacao["perfil"] or profiles.ultimo())
     if not project.modo(situacao["projeto"]):
         project.anotar_modo(situacao["projeto"], situacao["modo"] or modes.PADRAO)
+    if situacao["audio"]:
+        project.anotar_audio(situacao["projeto"], situacao["audio"])
     if not project.sons(situacao["projeto"]):  # o projeto copia o padrão e não muda com ele
         project.anotar_sons(situacao["projeto"], situacao["sons"] or profiles.sons_padrao(
             project.perfil(situacao["projeto"]), views.pasta_musicas()))
@@ -54,7 +72,7 @@ def abrir_projeto(arquivo):
     raiz, videos, edicao = project.ler(arquivo)
     views.preparar(raiz, videos)
     situacao.update(raiz=raiz, videos=videos, pasta=edicao, projeto=Path(arquivo),
-                    perfil=project.perfil(Path(arquivo)), sons=None, modo=None)
+                    perfil=project.perfil(Path(arquivo)), sons=None, modo=None, audio=None)
     faltam = [Path(v).name for v in videos if not Path(v).is_file()]
     if faltam:
         situacao["erro"] = "Não achei estes vídeos: " + ", ".join(faltam)
@@ -146,6 +164,7 @@ def mudar_perfil(ident):
         return
     if profiles.pasta(ident).name != views.perfil_atual():  # as músicas são do perfil
         situacao["sons"] = profiles.sons_padrao(ident, views.pasta_musicas())
+        mudar_audio({})  # outro perfil, outro padrão
         if situacao["projeto"]:
             project.anotar_sons(situacao["projeto"], situacao["sons"])
     situacao["perfil"] = profiles.pasta(ident).name

@@ -69,6 +69,7 @@ inglês; o código, a tela e os documentos continuam em português.
   do canal ou pessoais do dono.
 
 ## Estado atual (01/01/2027)
+- v1.37.0 (áudio ajustável por projeto na barra de Arquivos), testada só com IA e Whisper simulados.
 - v1.36.0 (faixas de áudio no perfil e barra fixa em Arquivos), testada só com IA e Whisper
   simulados. Falta o dono ver no Resolve se as 6 faixas chegam separadas.
 - v1.35.0 (ícone "i" em Modo e Duração, aprovado em imagem; se ficarem as duas linhas do tempo, os nomes serão raw_timeline e final_timeline); v1.34.1 (faixas na lista de duração; o dono preferiu manter as notas como estão; dúvida aberta: manter só uma linha do tempo); v1.34.0 (barra ao criar/abrir projeto; versões vNNN-tipo; saiu a `output/`); v1.33.0 (comparar e trocar take repetido; traço cinza sem nota); v1.32.0 (duração na aba Arquivos, sem a sugestão da IA; aprovada a comparação de takes); v1.31.0 (visual do filtro aprovado pelo dono em imagem; ideia aberta: comparar corte com o trecho que ficou no lugar); v1.30.0 (filtro "Só com fala" e ordem por nota nos cortes; o dono não quis o sem fala já revisado, que saiu); v1.29.1 (erro no progresso ao encurtar); v1.29.0 (nota de 0 a 100 com cor por faixa); v1.28.0 (nota nos cortes; sem fala já revisado); v1.27.1 (tempo escolhido por notas; falta o dono repetir o teste de 2 h); v1.27.0 (pasta `output/` por projeto; DaVinci e GIMP não testados); v1.26.0 (material longo em três níveis; falta teste real); v1.25.8 (roteiro de vídeo longo cabe no contexto; falta o dono confirmar); v1.25.7 (botão do DaVinci no rodapé, como o da pasta); v1.25.6 (um só "Abrir no DaVinci", no menu); v1.25.5 (falha da trilha com corte devolvido); v1.25.4 (`server.py` dividido); v1.25.3 (reorganização das pastas; falta o dono testar no Windows); v1.25.2 (saiu o `config.exemplo.json`); v1.25.1 (saiu a pasta `estilo/`); v1.25.0 (saíram o `editar.bat` e o que só ele usava); v1.24.1 (limpeza); v1.24.0 (caminho das músicas); na v1.23.1, ⟳ com ponto amarelo na Trilha , sobre a v1.22.0 (aba Trilha depois de Vídeo), a v1.21.0 (trilha processada à parte) e a v1.20.0 (cadeado na thumbnail); testadas só com IA
@@ -111,3 +112,5 @@ versões está no `docs/CHANGELOG.md`.
 - 30/12/2026: sem pasta `output/` (o dono não usou); tudo fica na versão, em `edicao/vNNN-<tipo>`.
 - 01/01/2027: as faixas do perfil só dizem o que o programa ouve (Fala é misturada num áudio só); a
   linha do tempo leva todas. Sem aviso de faixa muda ou ausente (ausente: ouve a primeira).
+- 01/01/2027: o perfil é o padrão do áudio; o `.v-project` só guarda `audio` quando o dono muda na barra
+  (sem mudança, segue o perfil; trocar de perfil apaga o ajuste).

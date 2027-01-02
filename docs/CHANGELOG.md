@@ -2,6 +2,9 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.37.0 (01/01/2027)
+- Arquivos: um clique no ícone de áudio alterna Fala, Som e Ignorar só naquele projeto; o botão ↺ volta ao do perfil.
+
 ## 1.36.0 (01/01/2027)
 - Perfil: cada uma das 6 faixas de áudio é marcada como Fala, Som ou Ignorar. Os cortes ouvem só as de Fala.
 - A linha do tempo passa a declarar todas as faixas do arquivo para o DaVinci (falta conferir no Resolve).

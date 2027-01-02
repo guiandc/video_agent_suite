@@ -37,7 +37,8 @@ def gravar(raiz, videos, edicao=None, arq=None):
     if arq.exists():  # mantém o que já foi revisado
         antes = json.loads(arq.read_text(encoding="utf-8"))
         dados.update({k: antes[k] for k in ("revisados", "alvo", "tipo", "finais", "giros",
-                                              "perfil", "sons", "modo", "cadeado") if k in antes})
+                                              "perfil", "sons", "modo", "cadeado",
+                                              "audio") if k in antes})
     escrever(arq, dados)
     return arq
 
@@ -147,6 +148,19 @@ def sons(arq):
 def anotar_sons(arq, dados_sons):
     dados = json.loads(arq.read_text(encoding="utf-8"))
     dados["sons"] = dados_sons
+    escrever(arq, dados)
+
+
+def audio(arq):
+    """Uso de cada faixa só neste projeto, ou None quando vale o padrão do perfil."""
+    return json.loads(arq.read_text(encoding="utf-8")).get("audio") if arq and arq.exists() else None
+
+
+def anotar_audio(arq, usos):
+    dados = json.loads(arq.read_text(encoding="utf-8"))
+    dados.pop("audio", None)
+    if usos:
+        dados["audio"] = usos
     escrever(arq, dados)
 
 
