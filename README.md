@@ -1,40 +1,16 @@
-# Esteira de vlogs, versão 1
+# Video Agent Suite
 
-Arraste a pasta do vlog no `editar.bat`, ou rode `python esteira.py C:/vlogs/dia1`.
-Os arquivos são ordenados pela data de gravação. O resultado fica em `saida/<data_hora>/`:
-`video/timeline.fcpxml` (ordem do roteiro), `video/timeline_cronologica.fcpxml` (para comparar),
-`roteiro/`, `textos/`, `legendas/` (português e inglês), `thumbnail/` (com as camadas), `relatorio.md` e a música em `video/musicas/`.
+Abra o `interface.bat`, escolha os arquivos e processe. O resultado fica na pasta dos vídeos,
+em `edicao/<versão>/`, com a linha do tempo para o DaVinci Resolve, o roteiro e o relatório.
 
 ## Perfis
-Na página inicial da interface, escolha o perfil do canal ou clique em **Configurações** para
-criar e editar: orientações da thumbnail (em texto), elementos como logo e moldura, fonte e o
-texto fixo da descrição. O projeto guarda o perfil usado.
+Logo, textos da thumbnail, sons e texto fixo da descrição ficam em **Configurações**, por perfil.
 
-Os perfis ficam em `perfis/`, só no seu computador: **faça cópia dessa pasta**. Na primeira vez,
-o perfil Padrão é criado a partir de `estilo/`; depois disso, a interface usa só `perfis/`.
-O `editar.bat` (linha de comando) continua usando os arquivos de `estilo/`.
+## Antes de rodar
+Abra o `interface.bat` uma vez: se não houver `user/config.json`, ele é criado. Ajuste nele os caminhos
+do whisper e os dados do LM Studio. Esse arquivo não vai para o GitHub.
 
-## Arquivos obrigatórios (crie antes de rodar)
-
-Eles guardam os dados do seu computador e a identidade do seu canal, por isso não vão para
-o GitHub. Copie cada modelo, renomeie tirando o `.exemplo` e ajuste.
-
-| Modelo | Crie | Para que serve | Sem ele |
-|---|---|---|---|
-| `config.exemplo.json` | `config.json` | Caminhos do whisper e dados do LM Studio | Não roda |
-| `estilo/estilo.exemplo.json` | `estilo/estilo.json` | Regras, cores e posições da thumbnail | Para na thumbnail |
-| `estilo/canal.exemplo.txt` | `estilo/canal.txt` | Texto fixo de toda descrição | Sai sem o texto fixo |
-| `estilo/elementos/logo.exemplo.png` | `estilo/elementos/logo.png` | Sua logo (PNG transparente) | Thumbnail sem logo |
-| `estilo/elementos/seta.exemplo.png` | `estilo/elementos/seta.png` | Seta opcional (PNG transparente) | Thumbnail sem seta |
-| `musicas/README.md` (instruções) | 3 ou mais músicas em `musicas/` | Música de fundo | Vídeo sem música |
-
-No PowerShell, dentro da pasta do projeto, **somente na primeira vez** (sobrescreve o que existir):
-
-    Copy-Item config.exemplo.json config.json
-    Copy-Item estilo/estilo.exemplo.json estilo/estilo.json
-    Copy-Item estilo/canal.exemplo.txt estilo/canal.txt
-    Copy-Item estilo/elementos/logo.exemplo.png estilo/elementos/logo.png
-    Copy-Item estilo/elementos/seta.exemplo.png estilo/elementos/seta.png
+Músicas livres de direitos podem ficar em `user/music/` ou ser adicionadas pela tela.
 
 ## Instalação (Windows)
 1. Python 3.11 ou mais novo (marque "Add to PATH").
@@ -46,12 +22,18 @@ No PowerShell, dentro da pasta do projeto, **somente na primeira vez** (sobrescr
        cmake -B build -DGGML_VULKAN=ON
        cmake --build build --config Release
 
-   Baixe o modelo `ggml-large-v3-turbo.bin` e ajuste os dois caminhos no `config.json`.
+   Baixe o modelo `ggml-large-v3-turbo.bin` e ajuste os dois caminhos no `user/config.json`.
 4. LM Studio: baixe um modelo **com visão** que caiba em 16 GB e ligue o servidor local (porta 1234).
    Aumente o contexto do modelo para pelo menos 16384. Sem IA, use `"usar_ia": false`
    (nesse modo ele só tira os silêncios).
-5. Coloque músicas **livres de direitos** na pasta `musicas/`. Umas três já bastam (uma calma,
-   uma média e uma agitada). A escolha é feita pela onda sonora, sem IA.
+5. Coloque músicas **livres de direitos** na pasta `user/music/`. Umas três já bastam (uma calma,
+   uma média e uma agitada).
+
+## Pastas
+- `src/`: o programa (`agents` decide com IA, `core` projetos e perfis, `functions` vídeo e áudio,
+  `utils` apoio, `web` a tela).
+- `user/`: configuração, perfis, músicas, cache e logs. Não vai para o GitHub.
+- `docs/`: histórico de versões e ideias.
 
 ## No DaVinci Resolve
 File > Import > Timeline, escolha o `video/timeline.fcpxml`. Os destaques viram marcadores.
@@ -65,7 +47,7 @@ Não mova os arquivos originais nem a pasta de saída antes de importar.
 - Confira a data e a hora das câmeras: é por elas que a ordem é definida.
 
 ## Ainda não faz
-Checar enquadramento, B-roll, legendas e o modo live (Path of Exile).
+Checar enquadramento, B-roll e o modo live (Path of Exile).
 
 ## Padrões de Desenvolvimento
 O projeto adota a convenção de Conventional Commits:
@@ -77,7 +59,3 @@ fix: Correções de bugs.
 refactor: Melhorias no código sem alteração de funcionalidade.
 
 docs: Atualizações na documentação.
-## Interface
-Dê dois cliques em `interface.bat`. Selecione os vídeos (Ctrl+clique), clique em "Gerar tudo" e peça ajustes
-em cada item. Os vídeos continuam onde estão,
-e o resultado fica em `edicao/`; importe o `video/timeline.fcpxml` no DaVinci Resolve.
