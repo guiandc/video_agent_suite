@@ -17,6 +17,15 @@ TAMANHO_TEXTO = 195
 FORMATO = 2  # cada elemento (imagem ou texto) com as próprias regras
 
 
+USOS = ("fala", "som", "nao")
+
+
+def _faixas():
+    return [{"nome": n, "uso": u} for n, u in (
+        ("Microfone", "fala"), ("Discord", "fala"), ("Jogo ou aplicativo", "som"),
+        ("Chrome", "som"), ("Spotify", "nao"), ("Tudo junto (reserva)", "nao"))]
+
+
 def _novo(nome):
     """Valores de um perfil criado em branco."""
     return {"nome": nome,
@@ -71,6 +80,12 @@ def _texto(ident, nome, **valores):
 
 
 def _carregar(p):
+    perfil = _migrar(p)
+    perfil.setdefault("faixas", _faixas())
+    return perfil
+
+
+def _migrar(p):
     """Lê o perfil. Os das versões anteriores passam a ter as regras em cada elemento."""
     perfil = json.loads((p / "perfil.json").read_text(encoding="utf-8"))
     if perfil.get("formato") == FORMATO:
@@ -120,6 +135,12 @@ def _livre(p, modelo="el_{}.png"):
     while (p / modelo.format(n)).exists():
         n += 1
     return modelo.format(n)
+
+
+def ouvir(ident):
+    """Faixas (a partir de 0) marcadas como Fala."""
+    faixas = _carregar(pasta(ident))["faixas"]
+    return [i for i, f in enumerate(faixas) if f["uso"] == "fala"] or [0]
 
 
 def ler(ident):
@@ -306,6 +327,10 @@ def salvar(ident, dados):
 def _aplicar(perfil, dados):
     """Só os campos conhecidos, dentro dos limites."""
     perfil["texto_fixo"] = str(dados.get("texto_fixo", perfil["texto_fixo"]))[:3000].strip()
+    for faixa, novo in zip(perfil["faixas"], dados.get("faixas", [])):
+        faixa["nome"] = " ".join(str(novo.get("nome") or faixa["nome"]).split())[:30] or faixa["nome"]
+        if novo.get("uso") in USOS:
+            faixa["uso"] = novo["uso"]
     novos = {e.get("id"): e for e in dados.get("elementos", [])}
     for e in perfil["elementos"]:
         novo = novos.get(e["id"], {})

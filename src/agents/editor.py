@@ -1,7 +1,7 @@
 """Agente editor: decide o que sai, revisa os próprios cortes e trata transições."""
 import array, json, math, re
 from pathlib import Path
-from utils.common import rodar, perguntar_ia
+from utils.common import rodar, perguntar_ia, entrada_audio
 from utils import progress
 from functions import speech
 
@@ -194,7 +194,8 @@ def montar_cortes(cfg, trechos, duracao):
 def achar_estalo(cfg, video, de, ate):
     """Estalo = salto seco de volume em relação aos 100 ms anteriores."""
     pcm = rodar([cfg["ffmpeg"], "-v", "error", "-ss", f"{de:.3f}", "-t", f"{ate - de:.3f}",
-                 "-i", video, "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"])
+                 "-i", video, "-vn", *entrada_audio(cfg, video), "-ac", "1", "-ar", "16000",
+                 "-f", "s16le", "-"])
     a = array.array("h", pcm[:len(pcm) // 2 * 2])
     e = [math.sqrt(sum(x * x for x in a[i:i + 160]) / 160) for i in range(0, len(a) - 159, 160)]
     saltos = [(e[i] / (sum(e[i - 10:i]) / 10 + 100), i) for i in range(10, len(e)) if e[i] > 1500]

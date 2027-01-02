@@ -55,8 +55,9 @@ def ultimo_projeto(videos):
 
 
 def gerar_video(videos, pedido="", anterior=None, progresso=None, alvo_seg=None,
-                tipo="full", projeto=""):
+                tipo="full", projeto="", perfil=None):
     cfg = pipeline.carregar_config()
+    cfg["ouvir"] = profiles.ouvir(perfil)
     if progresso:
         cfg["progresso"] = progresso
     cfg["alvo_seg"] = alvo_seg

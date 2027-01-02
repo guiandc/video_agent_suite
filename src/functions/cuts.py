@@ -5,7 +5,7 @@ from fractions import Fraction
 from pathlib import Path
 from core import paths
 from functions import fcpxml
-from utils.common import rodar
+from utils.common import rodar, entrada_audio
 
 ARQUIVO = "montagem.json"
 
@@ -227,7 +227,9 @@ def trecho(m, chave):
 
 def previa(cfg, pasta, chave):
     """MP4 pequeno do trecho, que o navegador consegue tocar."""
-    r = trecho(ler(pasta), chave)
+    m = ler(pasta)
+    r = trecho(m, chave)
+    audio = entrada_audio({**cfg, "ouvir": m.get("ouvir", [0])}, r["video"])
     saida = paths.arq(pasta, "previas") / f"{chave}.mp4"
     if not saida.exists():
         saida.parent.mkdir(parents=True, exist_ok=True)
@@ -235,7 +237,7 @@ def previa(cfg, pasta, chave):
         rodar([cfg["ffmpeg"], "-y", "-ss", f'{r["ini"]:.3f}', "-i", r["video"],
                "-t", f'{r["fim"] - r["ini"]:.3f}', "-vf", "scale=-2:480",
                "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
-               "-c:a", "aac", "-ac", "2", parcial])
+               "-map", "0:v:0", *audio, "-c:a", "aac", "-ac", "2", parcial])
         parcial.replace(saida)
     return saida
 

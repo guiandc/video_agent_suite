@@ -1,14 +1,14 @@
 """Sem IA: mede o áudio para achar hesitações longas e comparar takes."""
 import array, difflib, math, re, unicodedata
 from functools import lru_cache
-from utils.common import rodar
+from utils.common import rodar, entrada_audio
 
 Q = 0.02  # quadro de 20 ms
 
 
 @lru_cache(maxsize=64)
-def _medir(ffmpeg, video):
-    pcm = rodar([ffmpeg, "-v", "error", "-i", video, "-vn", "-ac", "1", "-ar", "16000",
+def _medir(ffmpeg, video, audio=()):
+    pcm = rodar([ffmpeg, "-v", "error", "-i", video, "-vn", *audio, "-ac", "1", "-ar", "16000",
                  "-f", "s16le", "-"])
     a = array.array("h", pcm[:len(pcm) // 2 * 2])
     vol, cruz = [], []
@@ -25,7 +25,7 @@ def _medir(ffmpeg, video):
 
 def hesitacoes(cfg, video):
     """[(ini, fim)] para revisar: vogal arrastada ('ééé') seguida de pausa silenciosa."""
-    vol, cruz, silencio = _medir(cfg["ffmpeg"], video)
+    vol, cruz, silencio = _medir(cfg["ffmpeg"], video, entrada_audio(cfg, video))
     n_som = round(cfg.get("hesitacao_min_seg", 0.6) / Q)
     n_pausa = round(cfg.get("pausa_min_seg", 0.35) / Q)
 
@@ -113,7 +113,7 @@ def tropeco(cfg, take):
     """Quanto menor, mais fluido: pausas, hesitações e palavras repetidas por segundo."""
     parado, total, vicios = 0.0, 0.0, 0
     for f in take:
-        vol, _, silencio = _medir(cfg["ffmpeg"], f["arquivo"])
+        vol, _, silencio = _medir(cfg["ffmpeg"], f["arquivo"], entrada_audio(cfg, f["arquivo"]))
         v = vol[int(f["inicio"] / Q):int(f["fim"] / Q)]
         parado += sum(x <= silencio for x in v) * Q
         parado += 2 * sum(max(0, min(b, f["fim"]) - max(a, f["inicio"]))

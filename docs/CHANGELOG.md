@@ -2,6 +2,11 @@
 
 Para usar uma versão antiga: `git checkout vX.Y.Z`. Para voltar à atual: `git checkout dev`.
 
+## 1.36.0 (01/01/2027)
+- Perfil: cada uma das 6 faixas de áudio é marcada como Fala, Som ou Ignorar. Os cortes ouvem só as de Fala.
+- A linha do tempo passa a declarar todas as faixas do arquivo para o DaVinci (falta conferir no Resolve).
+- Arquivos: Modo, Duração, áudio e Processar numa barra fixa embaixo; o tempo total foi para junto da contagem de vídeos.
+
 ## 1.35.0 (31/12/2026)
 - Ícone "i" ao lado de Modo e de Duração explica as opções; a lista de duração voltou a mostrar só os nomes.
 

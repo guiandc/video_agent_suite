@@ -31,7 +31,8 @@ def executar(dados):
             situacao["pasta"] = studio.gerar_video(
                 situacao["videos"], pedido, situacao["pasta"],
                 lambda e: situacao.update(etapa=e), minutos * 60 if minutos else None,
-                tipo if minutos else "full", situacao["projeto"].name)
+                tipo if minutos else "full", situacao["projeto"].name,
+                views.perfil_atual())
             actions.anotar()
         if acao == "trilha":
             progress.passo("Montando a trilha")

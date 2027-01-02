@@ -4,7 +4,7 @@ import array, hashlib, json, math, re, statistics
 from pathlib import Path
 from utils import progress
 from core import paths
-from utils.common import rodar, perguntar_ia
+from utils.common import rodar, perguntar_ia, entrada_audio
 from functions.chapters import marcar_capitulos
 
 EXTENSOES = (".mp3", ".wav", ".flac", ".m4a", ".ogg")
@@ -22,12 +22,12 @@ def na_pasta(pasta):
     return sorted(p for p in Path(pasta).rglob("*") if p.suffix.lower() in EXTENSOES)
 
 
-def energia(cfg, arq, inicio=0, dur=None):
+def energia(cfg, arq, inicio=0, dur=None, audio=()):
     """Volume (RMS) a cada 0,1 s."""
     cmd = [cfg["ffmpeg"], "-v", "error", "-ss", f"{inicio:.3f}"]
     if dur:
         cmd += ["-t", f"{dur:.3f}"]
-    pcm = rodar(cmd + ["-i", arq, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"])
+    pcm = rodar(cmd + ["-i", arq, "-vn", *audio, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"])
     a = array.array("h", pcm[:len(pcm) // 2 * 2])
     return [math.sqrt(sum(x * x for x in a[i:i + 800]) / 800) for i in range(0, len(a) - 799, 800)]
 
@@ -63,7 +63,8 @@ def intensidades(cfg, clipes, partes):
         if c.get("fala"):
             falas[i].append(c["fala"])
         if c["info"]["canais"]:
-            e = energia(cfg, c["video"], c["ini"], c["fim"] - c["ini"])
+            e = energia(cfg, c["video"], c["ini"], c["fim"] - c["ini"],
+                        entrada_audio(cfg, c["video"]))
             soma[i][0] += sum(x * x for x in e)
             soma[i][1] += len(e)
         pos += c["fim"] - c["ini"]

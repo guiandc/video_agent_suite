@@ -37,6 +37,7 @@ def processar(cfg, pasta, sons):
     clipes = cuts.montar(m)
     for c in clipes:
         c.setdefault("fala", c.get("texto", ""))
+    cfg = {**cfg, "ouvir": m.get("ouvir", [0])}
     musicas, linhas, aviso = music.aplicar(cfg, clipes, sons, pasta)
     progress.passo("Gravando a linha do tempo")
     fcpxml.exportar(clipes, musicas, paths.arq(pasta, "timeline.fcpxml", True))

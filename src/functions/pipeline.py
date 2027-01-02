@@ -8,7 +8,7 @@ from functions import cuts as montagem
 from utils import progress
 from core import paths, versions
 from agents import timing
-from utils.common import info_video, USUARIO
+from utils.common import info_video, ouvidas, USUARIO
 
 # usado para criar o config.json na primeira vez
 CONFIG_INICIAL = {
@@ -106,6 +106,9 @@ def montar_video(cfg, videos, pasta, fixos=()):
         colar = bool(novos) and novos[-1].get("cola", False)
         novos = montagem.separar(novos, montagem.do_video(fixos, video))
         relatorio.append(f"\n## {Path(video).name}\n")
+        if info["faixas"] > 1:
+            usadas = ", ".join(str(i + 1) for i in ouvidas(cfg, video))
+            relatorio.append(f"- áudio ouvido (faixas): {usadas} de {info['faixas']}")
         relatorio += [f'- {x["inicio"]:.1f}s **{x["acao"]}** ({x["motivo"]}): {x["texto"]}'
                       for x in trechos if x["acao"] != "manter" or x["motivo"]]
         if trechos:
@@ -126,6 +129,7 @@ def montar_video(cfg, videos, pasta, fixos=()):
 
     cfg.get("progresso", lambda _: None)("montagem")
     m = montagem.nova_montagem(videos, [a[1] for a in analises], clipes, frases, fixos)
+    m["ouvir"] = cfg.get("ouvir", [0])  # para as prévias e a trilha ouvirem o mesmo
     clipes = montagem.montar(m)  # com os trechos que o dono devolveu
     for c in clipes:
         c.setdefault("fala", c.get("texto", ""))

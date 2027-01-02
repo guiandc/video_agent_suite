@@ -1,5 +1,6 @@
 import http.client, json, socket, subprocess
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 from utils import progress
@@ -23,6 +24,31 @@ def rodar(cmd, **kw):
         erro = completo if len(completo) < 3000 else completo[:2000] + "\n...\n" + completo[-1000:]
         raise RuntimeError(f"Falhou: {cmd[0]}\n{erro}")
     return saida
+
+
+@lru_cache(maxsize=512)
+def contar_faixas(ffprobe, arq):
+    d = json.loads(rodar([ffprobe, "-v", "error", "-select_streams", "a",
+                          "-show_entries", "stream=index", "-of", "json", arq]))
+    return len(d.get("streams", []))
+
+
+def ouvidas(cfg, video):
+    """Faixas de áudio (a partir de 0) que o programa ouve neste arquivo."""
+    n = contar_faixas(cfg.get("ffprobe", "ffprobe"), str(video))
+    if n <= 1:  # celular e afins: só há uma, qualquer que seja o perfil
+        return list(range(n))
+    return [i for i in cfg.get("ouvir", [0]) if i < n] or [0]
+
+
+def entrada_audio(cfg, video):
+    """Argumentos do FFmpeg, depois do -i, que entregam só o que deve ser ouvido."""
+    faixas = ouvidas(cfg, video)
+    if len(faixas) < 2:
+        return tuple(x for i in faixas for x in ("-map", f"0:a:{i}"))
+    entradas = "".join(f"[0:a:{i}]" for i in faixas)
+    return ("-filter_complex", f"{entradas}amix=inputs={len(faixas)}:normalize=0[ouvir]",
+            "-map", "[ouvir]")
 
 
 def info_video(cfg, arq):
@@ -51,6 +77,7 @@ def info_video(cfg, arq):
     return {"fps": fps, "largura": v["width"], "altura": v["height"],
             "duracao": float(d["format"]["duration"]), "tc": inicio_tc,
             "canais": a.get("channels", 2) if a else 0,
+            "faixas": sum(s["codec_type"] == "audio" for s in d["streams"]),
             "taxa": int(a.get("sample_rate", 48000)) if a else 0}
 
 

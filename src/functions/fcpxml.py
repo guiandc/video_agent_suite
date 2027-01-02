@@ -19,14 +19,14 @@ def exportar(clipes, musicas, destino):
                   width=str(info["largura"]), height=str(info["altura"]))
     ids = {}
 
-    def asset(caminho, dur_frames, inicio, video, canais, taxa):
+    def asset(caminho, dur_frames, inicio, video, canais, taxa, faixas=1):
         if caminho in ids:
             return ids[caminho]
         ids[caminho] = i = f"r{len(ids) + 2}"
         attrs = dict(id=i, name=Path(caminho).name, start=t(inicio, fps),
                      duration=t(dur_frames, fps))
         if canais:
-            attrs.update(hasAudio="1", audioSources="1", audioChannels=str(canais),
+            attrs.update(hasAudio="1", audioSources=str(faixas or 1), audioChannels=str(canais),
                          audioRate=str(taxa))
         if video:
             attrs.update(hasVideo="1", format="f1", videoSources="1")
@@ -45,7 +45,8 @@ def exportar(clipes, musicas, destino):
         fim = min(fim, int(i["duracao"] * fps))
         if fim <= ini:
             continue
-        ref = asset(c["video"], int(i["duracao"] * fps), i["tc"], True, i["canais"], i["taxa"])
+        ref = asset(c["video"], int(i["duracao"] * fps), i["tc"], True, i["canais"], i["taxa"],
+                    i.get("faixas", 1))
         el = ET.SubElement(spine, "asset-clip", ref=ref, name=Path(c["video"]).name,
                            offset=t(pos, fps), start=t(i["tc"] + ini, fps),
                            duration=t(fim - ini, fps), format="f1")
